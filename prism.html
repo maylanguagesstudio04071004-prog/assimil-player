@@ -361,7 +361,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-11-28d";
+const BUILD = "2026-11-29a";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -2181,6 +2181,14 @@ const BOOK_SERIES = [
    has: s => s.kind !== "pointbook" && s.kind !== "visual_dictionary"}
 ];
 let bookSeries = "";          // "" なら最初の画面(シリーズを選ぶ)
+/* 見開きをページ順に並べるための数(2026-11-29にMayが指定「画像があるページの表記を昇順に」)。
+   page は "10–11" / "8–9" / "100" のような**文字**なので、今までの (a.page||0)-(b.page||0) は
+   いつも NaN を返していて、並べ替えが効かず取り込んだ順(あとで撮った追加分が末尾)のままだった。
+   先頭の数で見る。数が無い・空のときは末尾へ回す。戻すなら pageKey を消して引き算に戻す */
+function pageKey(p){
+  const m = String(p==null ? "" : p).match(/\d+/);
+  return m ? +m[0] : Infinity;
+}
 function seriesOf(key){ return BOOK_SERIES.find(x=>x.key===key); }
 function booksIn(key){
   const g = seriesOf(key); return g ? db.sources.filter(g.has) : [];
@@ -2224,7 +2232,7 @@ function seriesList(key){
     + '<span class="sub grow" style="text-align:right">'+esc(g.name)+' ／ '+ss.length+esc(g.unit)+'</span></div>'
     + ss.map(s=>{
     const bts = db.bookThemes.filter(b=>b.sourceId===s.id)
-      .sort((a,b)=>(a.page||0)-(b.page||0));
+      .sort((a,b)=>pageKey(a.page)-pageKey(b.page) || String(a.name||"").localeCompare(String(b.name||""),"ja"));
     return '<div class="card">'
       + '<div class="row"><b class="grow">'+esc(s.title)+'</b>'
       + (s.lang?'<span class="tag plain">'+esc(s.lang)+'</span>':'')+'</div>'
