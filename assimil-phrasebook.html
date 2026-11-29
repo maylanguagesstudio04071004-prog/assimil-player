@@ -876,7 +876,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-11-29c";
+const BUILD = "2026-11-30a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -3335,9 +3335,13 @@ function pickFromText(L, host, btn){
    照合は綴りだけ: 大文字小文字・句読点・冠詞(der/le/il/el/the/de…)・亜の母音記号・露の強勢記号・( )内を無視。
    戻すなら prismIndex 以下の関数と、wordChip の markPrismChip・openNotePopup の prismLine を外す */
 const PRISM_SKIP_SRC = new Set(["atlas-dict", "supplement", "supplement-atlas5"]);
+/* 2026-11-30: 仏・伊は冠詞の後ろの空白を「なくてもよい」(\s*)にしていたため、les が le+s に、la… で始まる語の頭が欠けていた
+   (les toilettes → s toilettes で会話帳の toilettes に当たらない、Laquelle → quelle で Quelle に当たる)。
+   冠詞は空白つきのときだけ、l'・un' は空白なしでも外す。戻すなら下の2つの正規表現を、
+   冠詞の並び(le|la|les|un|une|l' と il|lo|la|i|gli|le|un|una|uno|l')のあとに「空白0個以上」を付けた前の形に戻す */
 const PRISM_ART = {
-  "Deutsch": /^(der|die|das|ein|eine)\s+/, "Français": /^(le|la|les|un|une|l')\s*/,
-  "Italiano": /^(il|lo|la|i|gli|le|un|una|uno|l')\s*/, "Español": /^(el|la|los|las|un|una)\s+/,
+  "Deutsch": /^(der|die|das|ein|eine)\s+/, "Français": /^(?:(?:les|le|la|un|une)\s+|l'\s*)/,
+  "Italiano": /^(?:(?:il|lo|la|i|gli|le|un|una|uno)\s+|(?:l'|un')\s*)/, "Español": /^(el|la|los|las|un|una)\s+/,
   "English": /^(the|a|an|to)\s+/, "Nederlands": /^(de|het|een)\s+/
 };
 let prismIdx = null, prismFrom = "", prismLoading = null;
@@ -3469,6 +3473,23 @@ function prismIndex(){
   return prismLoading;
 }
 function prismHits(lang, w){ return prismIdx ? (prismIdx.get(prismKey(lang, w)) || []) : []; }
+/* 見出し語(2026-11-30、Mayの「単語/フレーズで出せる画像、もっとあるのでは」)。
+   会話帳の照合は綴りが同じときだけなので、活用形・複数形・女性形(читаешь・glaza・arbeite・ताज़े …)は本のページが出なかった。
+   単語の訳の記録(notes, type:"word")に base(会話帳の見出し語。2つ以上は / で区切る)を付けた語は、
+   綴りで見つからないとき base で引き直す。base は Claude が1語ずつ確かめて付けたもの(機械では付けない)。
+   🔺(Prismにもある語)には数えない。戻すなら prismStudyDecor の baseHits の分を外す(base は残っても害はない) */
+function prismBaseOf(lang, w){
+  const n = db.notes.find(x=>x.lang===lang && x.text===w && x.type==="word" && x.base);
+  return n ? String(n.base).split("/").map(x=>x.trim()).filter(Boolean) : [];
+}
+function prismBaseHits(lang, w){
+  const out = [], seen = new Set();
+  prismBaseOf(lang, w).forEach(b=>prismHits(lang, b).forEach(h=>{
+    const k = h.srcId + "|" + h.page;
+    if(!seen.has(k)){ seen.add(k); out.push(Object.assign({base: b}, h)); }
+  }));
+  return out;
+}
 // 会話帳に完全に同じ語が無いとき、会話帳の言い回しの中に語として入っているもの
 function prismInside(lang, w){
   if(!prismPhr) return [];
@@ -3776,8 +3797,9 @@ function prismStudyDecor(card, lang, word, detail){
   };
   const paint = idx=>{
     if(!card.isConnected) return;
-    const hits = prismHits(lang, word);
-    let inside = prismInside(lang, word);
+    let hits = prismHits(lang, word), viaBase = false;
+    if(!hits.length){ const bh = prismBaseHits(lang, word); if(bh.length){ hits = bh; viaBase = true; } }   // 見出し語で引き直す(2026-11-30)
+    let inside = viaBase ? [] : prismInside(lang, word);
     if(inside.length && prismPageCount(inside, idx) > PRISM_INSIDE_MAX) inside = [];
     if(!hits.length && !inside.length) return;
     if(!detail || card.querySelector(".tr-prism")) return;
@@ -3785,7 +3807,7 @@ function prismStudyDecor(card, lang, word, detail){
     pl.className = "tr-prism";
     pl.style.margin = "8px 0 4px";
     let html = "";
-    if(hits.length) html = "🔺 Prismの本では<br>" + hits.slice(0, 4).map(h=>"・" + esc(h.ja || "(訳なし)") + " — " + esc(h.src)).join("<br>")
+    if(hits.length) html = (viaBase ? "見出し語「" + esc([...new Set(hits.map(h=>h.base))].join("・")) + "」で、Prismの本では<br>" : "🔺 Prismの本では<br>") + hits.slice(0, 4).map(h=>"・" + esc(h.ja || "(訳なし)") + " — " + esc(h.src)).join("<br>")
       + (hits.length > 4 ? "<br>ほか" + (hits.length - 4) + "件" : "");
     if(inside.length){
       const seen = new Set(), lines = [];
