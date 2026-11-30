@@ -26,10 +26,10 @@ body{
 }
 header{
   background:var(--card); border-bottom:1px solid var(--line);
-  padding:calc(8px + env(safe-area-inset-top)) 12px 8px; display:flex; align-items:baseline; gap:8px;
+  padding:calc(8px + env(safe-area-inset-top)) 12px 8px; display:flex; align-items:center; gap:8px;   /* baseline→center(2026-12-01。Prismの字だけ上にずれていた) */
   position:sticky; top:0; z-index:20;
 }
-header b{font-size:calc(17px * var(--fs,1))}
+header b{font-size:calc(22px * var(--fs,1)); line-height:1.1}   /* 17px→22px(2026-12-01。ボタンを1.5倍にしたのに合わせた) */
 /* 添え書きは1行に収め、入らない分は … で切る(2026-12-01)。右上のボタンを1.5倍にしたら、
    文字を大きくしたとき「身近な単語から観察する」が縦1列に押しつぶされ、ヘッダーが3倍の高さになった */
 header small{color:var(--sub); font-size:calc(11px * var(--fs,1)); flex:1; min-width:0;
@@ -373,7 +373,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-01d";
+const BUILD = "2026-12-01e";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
