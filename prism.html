@@ -373,7 +373,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-01c";
+const BUILD = "2026-12-01d";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -1491,69 +1491,69 @@ function themeCard(t){
         + esc(n.lang) + '：' + esc(naLabel(n)) + '</div>').join("")
     + '</div>';
 }
+/* テーマの画面をタブで分ける(2026-12-01。Mayの指定「Mayの記録、Atlasの◇と同じ軸、本から来たテーマ、
+   まとまった言い回し、その他をタブでわけて」)。タブの並びは THEME_TABS が正本。
+   「データから拾った候補」も同じ日に「別タブに」とMayが足したので、6つ目のタブにした。
+   選んだタブはこの端末に覚える（localStorage。書き出し・同期には入らない）。
+   戻すなら renderThemes() を、タブを作らずに全部の群を縦に並べる形に戻す（下の themeGroupHtml を順に足すだけ） */
+const THEME_TABS = [
+  {key:"may",    name:"Mayの記録"},
+  {key:"atlas",  name:"Atlasの◇と同じ軸"},
+  {key:"book",   name:"本から来たテーマ"},
+  {key:"phrase", name:"まとまった言い回し"},
+  {key:"other",  name:"その他"},
+  {key:"cand",   name:"データから拾った候補"}
+];
+function themeTabOf(g){
+  return g.name === "Mayの記録（Notion）" ? "may"
+       : g.name === "Atlasの◇と同じ軸" ? "atlas"
+       : g.name === "まとまった言い回し" ? "phrase" : "book";
+}
+let themeTab = (()=>{ try{ return localStorage.getItem(KEY + ".themeTab") || "may"; }catch(e){ return "may"; } })();
+function setThemeTab(k){
+  themeTab = k;
+  try{ localStorage.setItem(KEY + ".themeTab", k); }catch(e){}
+  themeListScroll = 0; riftScroll = 0;
+  renderThemes(); window.scrollTo(0,0);
+}
 function renderThemes(){
   const el = $("themeList");
   if(!db.themes.length){
     el.innerHTML = '<div class="empty">まだテーマがありません。設定タブからJSONを取り込んでください。</div>';
     return;
   }
+  if(!THEME_TABS.some(t => t.key === themeTab)) themeTab = "may";
   const byName = new Map(db.themes.map(t => [t.name, t]));
   const used = new Set();
-  let h = "";
-  /* テーマタブの「Prismの観察軸」の節は撤去した(2026-09-18。Mayが「テーマと観察がほぼ被っている」と言った)。
-     観察タブと同じ観察を並べていて、⭐や絞り込みが付いた今は観察タブの簡易版になっていた。
-     テーマタブは「本から来たテーマ」＝出典側の分類だけに戻した。観察は観察タブに一本化。
-     戻すなら、下のコメントを元に戻して let h = ""; の重複を消す。 */
-  // /* Prism自身の観察軸を先に出す(2026-09-14)。
-  // 下の「本から来たテーマ」は**出典側の編集者が決めた分類**で、Prismの構造ではない。
-  // 戻すなら、この節を消せば今までどおりテーマだけが並ぶ。 */
-  // let h = "";
-  // const obs = db.collections.filter(c => colKind(c) !== "collection");
-  // h += '<div class="ghead">Prismの観察軸</div>'
-  // + '<div class="sub" style="margin:-4px 2px 7px">本の分類とは別に、こちらで立てた問いと軸。'
-  // + '1つの語をいくつの軸に入れてもよい。</div>';
-  // h += obs.length
-  // ? obs.slice().sort(colSort).map(c =>
-  // '<div class="card tap" onclick="openCollection(\''+esc(c.id)+'\')">'
-  // /* テーマタブの一覧でも⭐を付け外しできる(2026-09-16b。Mayがこの一覧のスクリーンショットで依頼) */
-  // + '<div class="row"><button class="iconbtn" title="⭐を付ける／外す" style="font-size:calc(18px * var(--fs,1)); line-height:1"'
-  // + ' onclick="event.stopPropagation();colToggleStar(\''+esc(c.id)+'\',this)">'+(c.starred ? "⭐" : "☆")+'</button>'
-  // + '<b class="grow">'+esc(c.title)+'</b>'
-  // + '<span class="tag plain">'+esc(colKindLabel(c))+'</span>'
-  // + '<span class="sub">'+((c.items||[]).length)+'項目</span></div>'
-  // + (c.question ? '<div class="sub" style="font-size:calc(13.5px * var(--fs,1)); color:var(--ink)">'+esc(c.question)+'</div>' : '')
-  // + '</div>').join("")
-  // : '<div class="empty">まだありません。「観察」タブから作れます。</div>';
-  // h += '<div class="row" style="margin:0 0 14px">'
-  // + '<button class="btn" onclick="showTab(\'Collections\')">観察タブへ</button></div>';
-  /* 「本から来たテーマ」の見出しは、本から来た節の直前に出す(2026-09-20)。
-     先頭の Mayの記録・Atlasの◇と同じ軸 は本の分類ではないので、この見出しの下に入れない。 */
-  let bookHead = false;
+  const parts = {may:"", atlas:"", book:"", phrase:"", other:"", cand:""};
   THEME_GROUPS.forEach(g=>{
     const ts = g.themes.map(n => byName.get(n)).filter(Boolean);
     if(!ts.length) return;
-    if(!g.notFromBook && !bookHead){
-      bookHead = true;
-      h += '<div class="ghead">本から来たテーマ</div>'
-        + '<div class="sub" style="margin:-4px 2px 7px">'
-        + '<b>元の本の編集者が決めた分類</b>。Prismの構造ではなく、語がどこに載っていたかという出典の情報。'
-        + '同じ語が複数のテーマに入ることもある。</div>';
-    }
     ts.forEach(t => used.add(t.id));
-    h += '<div class="ghead">'+esc(g.name)+'</div>'
-      + (g.note ? '<div class="sub" style="margin:-4px 2px 7px">'+esc(g.note)+'</div>' : '')
+    const tab = themeTabOf(g);
+    /* 本から来たテーマのタブは、群の見出し（数と時・身のまわり…）を出す。1つの群だけのタブは、タブの名前が見出しになる */
+    parts[tab] += (tab === "book" ? '<div class="ghead">'+esc(g.name)+'</div>' : '')
+      + (g.note ? '<div class="sub" style="margin:'+(tab === "book" ? "-4px 2px 7px" : "0 2px 8px")+'">'+esc(g.note)+'</div>' : '')
       + ts.map(themeCard).join("");
   });
+  if(parts.book)
+    parts.book = '<div class="sub" style="margin:0 2px 8px">'
+      + '<b>元の本の編集者が決めた分類</b>。Prismの構造ではなく、語がどこに載っていたかという出典の情報。'
+      + '同じ語が複数のテーマに入ることもある。</div>' + parts.book;
   const rest = db.themes.filter(t => !used.has(t.id));
   if(rest.length){
-    h += '<div class="ghead">その他</div>'
-      + '<div class="sub" style="margin:-4px 2px 7px">まだ分類していないテーマ。'
-      + 'prism.html の THEME_GROUPS に足すと上に入る。</div>'
+    parts.other += '<div class="ghead">まだ分類していないテーマ</div>'
+      + '<div class="sub" style="margin:-4px 2px 7px">'
+      + 'prism.html の THEME_GROUPS に足すと、ほかのタブに入る。</div>'
       + rest.map(themeCard).join("");
   }
-  /* データから拾った候補（何で形が変わるか・音が似ている）をテーマの下に置く(2026-12-01。観察と1本化)。
-     中身は今までの観察タブと同じ renderRift()。候補は長いので、テーマより下（観察タブでも観察の下だった） */
-  h += riftEntryHtml();
+  /* データから拾った候補（何で形が変わるか・音が似ている）。2026-12-01の1本化でテーマの下に置き、同じ日に自分のタブへ。
+     見出しはタブの名前が兼ねるので、riftEntryHtml() の見出しは使わず中身の枠だけ置く */
+  if(db.entries.length) parts.cand = '<div id="colRift"></div>';
+  let h = '<div class="row" style="flex-wrap:wrap; gap:6px; margin:0 0 12px">'
+    + THEME_TABS.map(t => '<button class="chip'+(themeTab === t.key ? " on" : "")+'" onclick="setThemeTab(\''+t.key+'\')">'
+        + esc(t.name)+'</button>').join("") + '</div>';
+  h += parts[themeTab] || '<div class="empty">このタブには、まだテーマがありません。</div>';
   el.innerHTML = h;
   if($("colRift")) renderRift();
   riftRestoreScroll();
