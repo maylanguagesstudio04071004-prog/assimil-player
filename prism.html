@@ -37,6 +37,7 @@ header a.hlink{color:var(--accent); text-decoration:none; font-size:calc(12px * 
 #searchBar{background:var(--card); border-bottom:1px solid var(--line); padding:7px 12px}
 #searchBar input{width:100%; box-sizing:border-box}
 header a.hlink.icon{font-size:calc(14px * var(--fs,1)); padding:3px 8px}
+nav[hidden]{display:none}   /* 観察とテーマを1本にした(2026-12-01)。タブの段ごと隠す */
 nav{display:flex; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:19}
 nav button{
   flex:1; min-width:0; border:0; background:none; color:var(--sub); font:inherit; font-size:calc(14px * var(--fs,1));
@@ -189,7 +190,10 @@ table.ax td.off{color:var(--line)}
   <input type="search" id="q" placeholder="語を検索（意味・原語・読み）" oninput="searchFromBar()">
 </div>
 
-<nav>
+<!-- 観察とテーマを1本にした(2026-12-01。Mayの「分ける意味があまりなくなってきた」)。
+     テーマの画面を土台にし、データから拾った候補をその下に置いた。**タブの段ごと隠している**
+     （ボタンは showTab の対応を保つために残す）。戻すなら nav の hidden を外し、SHOW_OBS を true にする -->
+<nav hidden>
   <!-- 並びは 観察・語・メモ・テーマ・設定(2026-09-18。Mayの指定)。観察が主役で、テーマは出典の情報なので後ろ -->
   <button id="tabCollections" onclick="showTab('Collections')">観察</button>
   <button id="tabThemes"   onclick="showTab('Themes')">テーマ</button>
@@ -361,7 +365,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-01a";
+const BUILD = "2026-12-01b";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -919,7 +923,13 @@ function normalizeDb(d){
 /* ---------- 画面切替 ---------- */
 const TABS = ["Collections","Themes","Words","Settings"];   // 画面の並びと同じ順(2026-09-21にMayが 観察/テーマ/語/設定 に変更)
 const SUBS = ["pageSense","pageBookTheme","pageImage","pageRift","pageCollection","pageBooks"];
-let curTab = "Collections";   // 起動時はいちばん左の観察(2026-09-18。Mayがタブの並びを変えた)
+let curTab = "Themes";   // 起動時はテーマ(2026-12-01に1本化)。それまでは観察(2026-09-18)
+/* 観察（自分で作る問い・観察の軸）を画面に出すか(2026-12-01)。
+   Mayが「観察を作る」ボタンも、同梱の観察1件（テーマ「Mayの記録（Notion）」と同じ58軸）も外すと決めた。
+   **db.collections・⭐・チェックのデータは消していない**（同期もそのまま）。
+   false のあいだは、観察を作る・入れる入口（比較画面の「＋ コレクションに入れる」、候補の「観察の軸を作る」、
+   集め先の＋と帯）も出さない。出すと、作った観察がどこにも見えないまま増えるため。戻すなら true にする */
+const SHOW_OBS = false;
 let backStack = [];
 
 function showTab(name, keepStack){
@@ -1433,6 +1443,7 @@ function entryHtml(e){
 /* 集め先があるとき、語そのものを入れる＋(2026-09-14)。
    意味ごと入れるのとは別で、「この言語のこの語だけ」を観察の軸に置きたいときに使う。 */
 function colEntryPlusHtml(e){
+  if(!SHOW_OBS) return "";   // 2026-12-01 観察を画面から外した
   const c = activeCol();
   if(!c || !e.id) return "";
   const has = (c.items||[]).includes(e.id);
@@ -1532,7 +1543,12 @@ function renderThemes(){
       + 'prism.html の THEME_GROUPS に足すと上に入る。</div>'
       + rest.map(themeCard).join("");
   }
+  /* データから拾った候補（何で形が変わるか・音が似ている）をテーマの下に置く(2026-12-01。観察と1本化)。
+     中身は今までの観察タブと同じ renderRift()。候補は長いので、テーマより下（観察タブでも観察の下だった） */
+  h += riftEntryHtml();
   el.innerHTML = h;
+  if($("colRift")) renderRift();
+  riftRestoreScroll();
 }
 let themeFilter = "";
 function openTheme(id){
@@ -1627,14 +1643,15 @@ function sectionedList(list){
   }
   return h || '<div class="empty">該当なし。</div>';
 }
-/* 検索窓に打ったら語の画面を出す(2026-09-26)。空にしたら、テーマで絞っていないかぎり観察へ戻る。 */
+/* 検索窓に打ったら語の画面を出す(2026-09-26)。空にしたら、テーマで絞っていないかぎりテーマの画面へ戻る
+   （2026-12-01に1本化。それまでは観察へ戻っていた）。 */
 function searchFromBar(){
   const q = ($("q").value||"").trim();
   if(q){
     if(curTab !== "Words") showTab("Words", true);
     else renderWords();
   }else if(curTab === "Words" && !themeFilter){
-    showTab("Collections");
+    showTab("Themes");
   }else{
     renderWords();
   }
@@ -1717,7 +1734,7 @@ function renderSense(id){
   let h = '<div class="row" style="margin-bottom:4px"><h2 class="grow" style="margin:0">'+esc(s.name)+'</h2></div>';
   h += '<div style="margin-bottom:8px">' + themeTags(s.themeIds,true)
      + tnames.map(atlasLinkFor).join("") + '</div>';
-  h += colBoxHtml(id);   /* コレクションに入れる(2026-09-12)。閲覧の邪魔にならないよう畳んである */
+  if(SHOW_OBS) h += colBoxHtml(id);   /* コレクションに入れる(2026-09-12)。2026-12-01に観察を画面から外したので出さない */
   if(s.note) h += '<div class="sub" style="margin-bottom:8px">'+esc(s.note)+'</div>';
   /* 対になる語（近い⇄遠い など）。素材が対のキーを持っていて、
      こちらにもその意味があるときだけ出す。すべての用法で反対語という意味ではない。 */
@@ -2085,6 +2102,7 @@ function riftMakeLens(){
     + "機械が拾った候補なので、面白いかどうかは見て決める。上から"+ids.length+"件。");
 }
 function riftLensBtn(){
+  if(!SHOW_OBS) return "";   // 観察を画面から外した(2026-12-01)。作っても見えないので出さない
   return '<div class="row" style="margin:0 0 10px">'
     + '<button class="btn" onclick="riftMakeLens()">この候補から観察の軸を作る</button>'
     + '<span class="sub">いま出ているものを束ねます</span></div>';
@@ -2368,6 +2386,7 @@ function colQuick(btn, senseId){
   const bar = $("colBar"); if(bar) bar.innerHTML = colBarHtml();
 }
 function colBarHtml(){
+  if(!SHOW_OBS) return "";   // 2026-12-01 観察を画面から外した
   const c = activeCol();
   if(!c) return "";
   return '<span class="sub grow">集め先：<b>'+esc(c.title)+'</b>（'+((c.items||[]).length)+'項目）</span>'
@@ -2376,6 +2395,7 @@ function colBarHtml(){
 }
 /* 一覧のカードに出す＋ */
 function colPlusHtml(senseId){
+  if(!SHOW_OBS) return "";   // 2026-12-01 観察を画面から外した
   const c = activeCol(); if(!c) return "";
   const has = (c.items||[]).includes(senseId);
   return '<button class="iconbtn'+(has?" on":"")+'" title="'+esc(has?"集め先から外す":("「"+c.title+"」に入れる"))
@@ -3510,7 +3530,7 @@ if($("restoreFile")) $("restoreFile").onchange = e=>{
 (async function boot(){
   try{ await bootStorage(); }
   catch(e){ db = emptyDb(); warnBar("読み込みに失敗しました: " + (e && e.message)); }
-  showTab("Collections");   // 起動時はいちばん左の観察(2026-09-18)。#theme= で来たときは openFromHash がテーマへ移す
+  showTab("Themes");   // 起動時はテーマ(2026-12-01に観察と1本化)。#theme= で来たときは openFromHash がテーマへ移す
   openFromHash();
   syncStart(); if(bootHold) syncRescue(); else if(syncOn()) syncRun("pull");   // 端末どうしの同期(2026-11-20)。保存先が空だったら受け取り直す(2026-11-21)
 })();
