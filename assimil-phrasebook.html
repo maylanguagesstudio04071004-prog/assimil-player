@@ -876,7 +876,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-02b";
+const BUILD = "2026-12-03a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -7381,6 +7381,13 @@ function renderStudy(){
   let html = '<div class="meta">' + esc(lang) + ' · L' + lesson + (sen && sen.title ? ' · 題' : '') + '</div>';
   // この文の声の位置。題は記録の title、本文は行の位置
   const hasVoice = !!sen && !!(sen.title ? titleSpan(lang, lesson) : (spansOf(lang, lesson) || [])[sen.i]);
+  /* 前の行を聞く(2026-12-03a、試作)。会話の流れから語を思い出すためのボタン。押したときだけ、1つ前の行の声を鳴らす(文字は出さない)。
+     studySentence は語が最初に出る行を選ぶので、前の行で答えの語が鳴ることは基本的に無い。
+     課の1行目・題のカード・前の行に声の位置が無いカードには出さない。
+     戻すなら prevBtn と st-prev の行(2か所ずつ)と、この節を消す */
+  const hasPrev = !!sen && !sen.title && sen.i > 0 && !!(spansOf(lang, lesson) || [])[sen.i - 1];
+  const prevBtn = hasPrev ? '<button class="btn soft st-prev">▶ 前の行</button>' : '';
+  const playPrev = ()=>playSpan(lang, lesson, sen.i - 1, null);
   // 耳から先に: 文字を出す前に、まず聞く。音の無いカードはいつもどおり
   const cardKey = studyQueue[0];
   /* 新しいカードになったら、カードの頭(文)が見える所まで戻す(2026-11-18、Mayの依頼「書く欄オンでも最初はまず文章が見えるように」)。
@@ -7394,12 +7401,13 @@ function renderStudy(){
     if(r.top < 8 || r.top > window.innerHeight * 0.5) window.scrollBy(0, r.top - 8); };
   if(studyEarMode() && hasVoice && studyShown === 0 && studyEarKey !== cardKey){
     card.innerHTML = html + '<div class="study-ear">文を聞いて、覚えたい語を思い出してください。</div>'
-      + '<div class="study-acts"><button class="btn soft st-play">▶ もう一度聞く</button>'
+      + '<div class="study-acts">' + prevBtn + '<button class="btn soft st-play">▶ もう一度聞く</button>'
       + '<button class="btn soft st-spd">' + speedLabel(currentSpeed(lang)) + '</button>'
       + '<button class="btn st-see">文字を見る</button></div>';
     box.appendChild(card);
     const play = ()=>playSpan(lang, lesson, sen.i, null);
     card.querySelector(".st-play").onclick = play;
+    if(hasPrev) card.querySelector(".st-prev").onclick = playPrev;   // 前の行(2026-12-03a)
     const sb = card.querySelector(".st-spd");
     bindSpeedBtn(sb, d=>{ sb.textContent = speedLabel(speedStep(d, lang)); });
     card.querySelector(".st-see").onclick = ()=>{ studyEarKey = cardKey; renderStudy(); };
@@ -7432,6 +7440,7 @@ function renderStudy(){
   }
   html += '<div class="study-acts">';
   if(studyShown < 2){
+    html += prevBtn;   // 前の行(2026-12-03a)
     // 答える前にも文を聞ける(2026-10-18、Mayの依頼)。耳で拾えたら、それも思い出せたうちに入れてよい
     if(hasVoice) html += '<button class="btn soft st-play">▶ 文を聞く</button>'
       + '<button class="btn soft st-spd">' + speedLabel(currentSpeed(lang)) + '</button>';   // 速度(2026-11-01、Mayの依頼)。課の画面のその言語の速度と同じもの
@@ -7456,6 +7465,7 @@ function renderStudy(){
   showTop();
   const play = ()=>{ if(hasVoice) playSpan(lang, lesson, sen.i, null); };
   const q = c=>card.querySelector(c);
+  if(q(".st-prev")) q(".st-prev").onclick = playPrev;   // 前の行(2026-12-03a)
   if(q(".st-mean")) q(".st-mean").onclick = ()=>{ studyShown = 1; renderStudy(); };
   if(q(".st-show")) q(".st-show").onclick = ()=>{ studyShown = 2; renderStudy(); play(); };
   if(q(".st-play")) q(".st-play").onclick = play;
