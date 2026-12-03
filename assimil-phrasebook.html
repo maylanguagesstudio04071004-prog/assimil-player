@@ -876,7 +876,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-04a";
+const BUILD = "2026-12-04b";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -7291,6 +7291,39 @@ function renderGramCard(box, rec, cardKey){
     toggleStudy(rec.lang, rec.lesson, rec.text); studyQueue.shift(); studyShown = 0; renderStudy();
   };
 }
+/* 今日「出なかった」語の多い 言語×課(2026-12-04b、Mayの依頼「思い出せていない単語が多い言語×Lessonの組み合わせを知らせてほしい」)。
+   出すのは「今日の分は終わりました」の画面だけ(考えている途中には割り込まない。Mayが選んだ)。
+   数えるのは今日「出なかった」を押した語(studyAgainCounts。端末ごと・日が替わると0)。そのあと思い出せた語も入る。
+   単語/フレーズだけ(§は数えない)。押すとその課へ飛ぶ。戻すなら renderStudy の呼び出し1行を消す */
+function studyMissToday(){
+  const n = studyAgainCounts(), by = new Map();
+  Object.keys(n).forEach(k=>{
+    const [l, ls, ...t] = k.split("|");
+    const rec = studyRec(l, Number(ls), t.join("|"));
+    if(!rec || isGramRec(rec)) return;
+    const g = l + "|" + ls;
+    if(!by.has(g)) by.set(g, {lang: l, lesson: Number(ls), words: [], times: 0});
+    const o = by.get(g); o.words.push(rec.text); o.times += n[k];
+  });
+  return [...by.values()].sort((a,b)=>b.words.length - a.words.length || b.times - a.times || a.lesson - b.lesson);
+}
+function renderStudyMissToday(box){
+  const list = studyMissToday();
+  if(!list.length) return;
+  const SHOW = 6;
+  const card = document.createElement("div");
+  card.className = "card";
+  let html = '<div class="study-gq" style="margin:0 0 4px">今日「出なかった」語が多い課</div>';
+  list.slice(0, SHOW).forEach((o, k)=>{
+    const ws = o.words.slice(0, 3).join("、") + (o.words.length > 3 ? " ほか" : "");
+    html += '<button class="study-gex" data-k="' + k + '" dir="auto">' + esc(o.lang) + ' · L' + o.lesson + ' — ' + o.words.length + '語'
+      + '<span style="color:var(--sub); font-size:calc(11.5px * var(--fs,1))"> (' + esc(ws) + ')</span></button>';
+  });
+  if(list.length > SHOW) html += '<div class="study-gq" style="margin-top:8px">ほか ' + (list.length - SHOW) + ' 課</div>';
+  card.innerHTML = html;
+  box.appendChild(card);
+  card.querySelectorAll(".study-gex").forEach(b=>{ b.onclick = ()=>{ const o = list[Number(b.dataset.k)]; jumpTo(o.lang, o.lesson); }; });
+}
 function renderStudy(){
   updateStudyTab();
   const gramMode = studyMode === "gram";   // 文法タブ(2026-11-28b)
@@ -7368,6 +7401,7 @@ function renderStudy(){
           + ' ' + U + 'までにしてあるので明日に回しました(今日はもう ' + studyNewUsed()
           + ' ' + U + ')。<br>もっとやるなら上の「新しい' + (gramMode ? '§' : '語') + '/日」を変えてください。' : '')
       + (nx ? '<br>次は ' + esc(nx.due.slice(5).replace("-", "/")) + ' に ' + nDay + ' ' + U + 'です。' : '') + '</div>');
+    if(!gramMode) renderStudyMissToday(box);   // 今日「出なかった」語の多い課(2026-12-04b)
     return;
   }
   const [lang, nStr, ...tp] = studyQueue[0].split("|");
