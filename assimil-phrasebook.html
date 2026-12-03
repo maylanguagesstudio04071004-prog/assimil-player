@@ -876,7 +876,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-03a";
+const BUILD = "2026-12-04a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -7385,7 +7385,10 @@ function renderStudy(){
      studySentence は語が最初に出る行を選ぶので、前の行で答えの語が鳴ることは基本的に無い。
      課の1行目・題のカード・前の行に声の位置が無いカードには出さない。
      戻すなら prevBtn と st-prev の行(2か所ずつ)と、この節を消す */
-  const hasPrev = !!sen && !sen.title && sen.i > 0 && !!(spansOf(lang, lesson) || [])[sen.i - 1];
+  /* 2026-12-04a: 外した(Mayの「あまり必要ないように感じます。外してください」)。hasPrev が false なのでボタンは出ない。
+     戻すなら下の false の行を消し、その下の行の // を外す */
+  const hasPrev = false;
+  // const hasPrev = !!sen && !sen.title && sen.i > 0 && !!(spansOf(lang, lesson) || [])[sen.i - 1];
   const prevBtn = hasPrev ? '<button class="btn soft st-prev">▶ 前の行</button>' : '';
   const playPrev = ()=>playSpan(lang, lesson, sen.i - 1, null);
   // 耳から先に: 文字を出す前に、まず聞く。音の無いカードはいつもどおり
