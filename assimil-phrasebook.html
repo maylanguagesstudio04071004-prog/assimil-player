@@ -192,10 +192,16 @@ input,textarea,select{font-family:inherit}
 /* 2026-11-27: 写真を縦ではなく横に並べる(Mayの依頼)。枚数で枠を少し広げ、1枚ずつは等分に縮める。
    戻すなら .page-float を flex-direction:column; flex-wrap:nowrap; width:min(38%, calc(210px * var(--fs,1))) に、.pt を width:100% に戻し、pt-n2/pt-n3 を消す */
 .page-float{float:right; flex-direction:row; flex-wrap:wrap; align-items:flex-start; gap:6px; width:min(38%, calc(210px * var(--fs,1))); margin:0 0 8px 12px}
-/* 2026-12-05: 写真が1枚だけのときは大きく出す(Mayの依頼「画像が1枚だけのときはもう少し大きく。書き込み欄を2/3くらいにして収める」)。
-   書く欄の高さは studyInkAttach の setup で 150→100 にしている。戻すなら下の pt-n1 の2行を消し、setup の one の分を外す */
-.page-float.pt-n1{width:min(50%, calc(280px * var(--fs,1)))}
-@media (max-width:560px){ .page-float.pt-n1{width:min(42%, calc(210px * var(--fs,1)))} }
+/* 2026-12-05: 写真が1枚だけのときは写真を大きくし、書く欄を写真の下ではなく左に並べる
+   (Mayの依頼「画像が1枚だけのときはもう少し大きく。書き込み欄の横幅は2/3くらいになっても良い」。3案から「中間」を選んだ)。
+   iPad mini の幅で、写真 188→207px、書く欄は幅 約275px・高さは150のまま。幅560px以下の画面(iPhone)は今までどおり(写真38%、書く欄は写真の下)。
+   書く欄は写真が後から入る・読み込めるたびに pageThumbs から inkResize() で幅を測り直す。
+   戻すなら下の @media までの4行を消す(pageThumbs の inkResize() の2か所は残しても害は無い) */
+.page-float.pt-n1{width:min(42%, calc(250px * var(--fs,1)))}
+.study-card .page-float.pt-n1 ~ .study-ink{clear:none; display:flow-root}
+.study-card .page-float.pt-n1 ~ .study-ink .ink-hint{top:40px}
+@media (max-width:560px){ .page-float.pt-n1{width:min(38%, calc(210px * var(--fs,1)))}
+  .study-card .page-float.pt-n1 ~ .study-ink{clear:right; display:block} .study-card .page-float.pt-n1 ~ .study-ink .ink-hint{top:9px} }
 .page-float.pt-n2{width:min(46%, calc(260px * var(--fs,1)))}
 .page-float.pt-n3{width:min(52%, calc(300px * var(--fs,1)))}
 .page-float .pt{width:100% !important; height:auto !important; aspect-ratio:4/3; flex:0 0 auto}
@@ -880,7 +886,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-05a";
+const BUILD = "2026-12-05b";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -3793,7 +3799,8 @@ function pageThumbs(host, hits){
         const im = b.querySelector("img");
         // 縦長の Kindle のページも切らずに出す(読み込めたら、枠を写真の縦横に合わせる。2026-11-22)
         im.onload = ()=>{ if(im.naturalWidth){ b.style.aspectRatio = im.naturalWidth + "/" + im.naturalHeight; im.style.objectFit = "contain"; }
-          paintThumbInk(b, x.f); pagePrefetch(x.f); };
+          paintThumbInk(b, x.f); pagePrefetch(x.f);
+          if(inkResize && card.classList.contains("study-card")) inkResize(); };   // 写真の高さが変わると書く欄の幅も変わりうる(2026-12-05)
         im.src = u; })
         .catch(()=>{ b.innerHTML = '<span class="pt-wait">写真を読めません</span>'; });
     });
@@ -3803,7 +3810,7 @@ function pageThumbs(host, hits){
     row.appendChild(note);
     // カードの頭(言語・課の行の前)に入れて、右に浮かせる
     card.insertBefore(row, card.firstChild);
-    if(inkResize && card.classList.contains("study-card")) inkResize();   // 書く欄の高さを写真の枚数に合わせる(2026-12-05)
+    if(inkResize && card.classList.contains("study-card")) inkResize();   // 写真1枚なら書く欄が写真の左に並ぶので、幅を測り直す(2026-12-05)
   });
 }
 function prismStudyDecor(card, lang, word, detail){
@@ -6989,7 +6996,7 @@ function studyInkAttach(card, key){
     + '<div class="ink-btns"><button class="ink-erase">消しゴム</button><button class="ink-undo">1つ戻す</button><button class="ink-clear">全部消す</button></div>';
   acts.before(wrap);
   const cv = wrap.querySelector("canvas"), hint = wrap.querySelector(".ink-hint"), ctx = cv.getContext("2d");
-  let H = Math.round(150 * fontScale());
+  const H = Math.round(150 * fontScale());
   const seg = (a, b)=>{ ctx.lineWidth = 1.6 + 2.6 * (b.p || 0.5); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
   const dot = a=>{ ctx.beginPath(); ctx.arc(a.x, a.y, 0.8 + 1.3 * (a.p || 0.5), 0, Math.PI * 2); ctx.fill(); };
   const redraw = ()=>{
@@ -7005,8 +7012,6 @@ function studyInkAttach(card, key){
     const w = wrap.clientWidth;
     if(!w) return;
     const dpr = window.devicePixelRatio || 1;
-    // 写真が1枚だけのカードは、書く欄を2/3の高さにする(2026-12-05)。写真は後から入るので、入ったときにもう一度ここを通す
-    H = Math.round((card.querySelector(".page-float.pt-n1") ? 100 : 150) * fontScale());
     cv.style.height = H + "px";
     cv.width = Math.round(w * dpr); cv.height = Math.round(H * dpr);
     redraw();
