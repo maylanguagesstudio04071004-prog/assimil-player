@@ -250,6 +250,13 @@ input,textarea,select{font-family:inherit}
 .study-gbody{white-space:pre-wrap; font-size:calc(14px * var(--fs,1)); line-height:1.75; margin-top:8px; overflow-wrap:anywhere}
 .study-gex{display:block; width:100%; text-align:left; margin-top:6px; padding:8px 11px; border-radius:9px; background:var(--bg);
   border:1px solid var(--border); color:var(--text); font-size:calc(14px * var(--fs,1)); line-height:1.5}
+.gr-ex{display:flex; gap:8px; align-items:flex-start; margin-top:8px; padding:8px 10px; border-radius:9px; background:var(--bg); border:1px solid var(--border)}
+.gr-ex .gr-play{flex:none; font-size:calc(13px * var(--fs,1)); padding:4px 9px; border-radius:8px; background:var(--card); border:1px solid var(--border); color:var(--sub)}
+.gr-ex .gr-body{flex:1; min-width:0}
+.gr-ex .gr-text{display:block; width:100%; text-align:left; background:none; border:0; padding:0; color:var(--text); font-size:calc(15px * var(--fs,1)); line-height:1.55; overflow-wrap:anywhere}
+.gr-ex .gr-roman{font-size:calc(12.5px * var(--fs,1)); color:var(--sub); margin-top:2px; overflow-wrap:anywhere}
+.gr-ex .gr-ja{font-size:calc(13px * var(--fs,1)); color:var(--sub); margin-top:2px}
+.gr-ex .gr-l{font-size:calc(11.5px * var(--fs,1)); color:var(--sub)}
 .g-learn.on, .gt-learn.on{color:var(--accent); border-color:var(--accent)}
 .study-roman{font-size:calc(14px * var(--fs,1)); font-weight:400; color:var(--sub); font-style:italic}
 /* 単語のメモ(2026-11-18) */
@@ -878,7 +885,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-08a";
+const BUILD = "2026-12-08b";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -7202,8 +7209,58 @@ function studyGradeApply(rec, g, label){
   save();
   renderStudy();
 }
-// §のカード(2026-11-28)。表=例文(音・耳から先に・書く欄)、意味=例文の訳、答え=§の題と説明
+/* §を読み返すカード(2026-12-08b、Mayが選んだ「C」)。当てる・判定するのをやめて、§の題・説明・例文(音つき)をまとめて見て「見た」で次へ。
+   間隔は今までどおり(「見た」=思い出せた と同じ扱いで延びる)。
+   戻すなら、renderStudy の renderGramCard 呼び出しを renderGramCardQuiz に替え、文法タブの「耳から先に」ボタンの if を外す */
 function renderGramCard(box, rec, cardKey){
+  const g = gramOfRec(rec);
+  const card = document.createElement("div");
+  card.className = "card study-card";
+  const newCard = studyShownKey !== cardKey;
+  studyShownKey = cardKey;
+  if(!g || !(g.examples || []).length){
+    card.innerHTML = '<div class="meta">' + esc(rec.lang) + ' · §</div><div class="study-ja">この§は見つからないか、例文がなくなりました。</div>'
+      + '<button class="st-drop">覚えたいから外す</button>';
+    box.appendChild(card);
+    card.querySelector(".st-drop").onclick = ()=>{ toggleStudy(rec.lang, rec.lesson, rec.text); studyQueue.shift(); studyShown = 0; renderStudy(); };
+    return;
+  }
+  const exs = g.examples.map(e=>{
+    const L = db.lessons.find(y=>y.lang===e.lang && y.lesson===e.lesson);
+    const i = L ? L.phrases.indexOf(e.text) : -1;
+    const voiced = i >= 0 && !!(spansOf(e.lang, e.lesson) || [])[i];
+    return {e, i, voiced, pn: getNote(e.lang, e.lesson, e.text) || {}};
+  });
+  let html = '<div class="meta">' + esc(g.lang) + (g.lesson != null ? ' · L' + g.lesson : '') + ' · §</div>'
+    + '<div class="study-ans">§ ' + esc(g.topic) + '</div>'
+    + '<div class="study-gbody" dir="auto">' + esc(g.body || "") + '</div>'
+    + '<div class="study-gq" style="margin-top:12px">例文(文を押すと原文へ)</div>';
+  exs.forEach((x, k)=>{
+    html += '<div class="gr-ex">'
+      + (x.voiced ? '<button class="gr-play" data-k="' + k + '">▶</button>' : '')
+      + '<div class="gr-body"><button class="gr-text" data-k="' + k + '" dir="auto">' + esc(x.e.text)
+      + ' <span class="gr-l">— L' + x.e.lesson + '</span></button>'
+      + (x.pn.roman ? '<div class="gr-roman" dir="auto">' + esc(x.pn.roman) + '</div>' : '')
+      + (x.pn.ja ? '<div class="gr-ja">' + esc(x.pn.ja) + '</div>' : '')
+      + '</div></div>';
+  });
+  html += '<div class="study-acts study-grade"><button class="btn st-seen">見た</button></div>'
+    + '<button class="st-drop">覚えたいから外す</button>';
+  card.innerHTML = html;
+  box.appendChild(card);
+  if(newCard){ const r = card.getBoundingClientRect();
+    if(r.top < 8 || r.top > window.innerHeight * 0.5) window.scrollBy(0, r.top - 8); }
+  card.querySelectorAll(".gr-play").forEach(b=>{ b.onclick = ()=>{ const x = exs[Number(b.dataset.k)]; playSpan(x.e.lang, x.e.lesson, x.i, null); }; });
+  card.querySelectorAll(".gr-text").forEach(b=>{ b.onclick = ()=>{ const x = exs[Number(b.dataset.k)]; jumpTo(x.e.lang, x.e.lesson, x.e.text); }; });
+  card.querySelector(".st-seen").onclick = ()=>studyGradeApply(rec, "good", "§ " + g.topic);
+  card.querySelector(".st-drop").onclick = ()=>{
+    if(!confirm("「§ " + g.topic + "」を覚えたいから外しますか?(練習の記録も消えます)")) return;
+    toggleStudy(rec.lang, rec.lesson, rec.text); studyQueue.shift(); studyShown = 0; renderStudy();
+  };
+}
+// §のカード(2026-11-28)。表=例文(音・耳から先に・書く欄)、意味=例文の訳、答え=§の題と説明
+// 2026-12-08b から使っていない(上の「読み返す」に替えた)。戻すなら renderStudy の呼び出しをこちらに
+function renderGramCardQuiz(box, rec, cardKey){
   const g = gramOfRec(rec);
   const card = document.createElement("div");
   card.className = "card study-card";
@@ -7355,13 +7412,13 @@ function renderStudy(){
   const miss = studyMine().filter(x=>(x.lapses||0) >= 2).length;
   head.appendChild(document.createTextNode(
     "今日の残り " + studyQueue.length + " " + U + " / 覚えたい" + (gramMode ? "§ " : "単語 ") + studyMine().length + " " + U
-    + (miss ? " / よく出なかった" + (gramMode ? "§ " : "語 ") + miss + " " + U : "")));
+    + (miss && !gramMode ? " / よく出なかった語 " + miss + " " + U : "")));   // 2026-12-08b: 文法は「出なかった」が無くなったので出さない
   // 耳から先に(2026-11-06、Mayの依頼)。文字を隠して文を鳴らし、聞いてから文字を見る
   const earBtn = document.createElement("button");
   earBtn.className = "study-ear-toggle" + (studyEarMode() ? " on" : "");
   earBtn.textContent = "耳から先に: " + (studyEarMode() ? "オン" : "オフ");
   earBtn.onclick = ()=>{ lsSet(KEY + ".studyEar", studyEarMode() ? "" : "1"); studyEarKey = null; renderStudy(); };
-  head.appendChild(earBtn);
+  if(!gramMode) head.appendChild(earBtn);   // 2026-12-08b: 文法は読み返す形にしたので出さない。戻すなら if を外す
   // 書く欄(2026-11-17)。Apple Pencil で答えを書いてから見比べる
   const inkBtn = document.createElement("button");
   inkBtn.className = "study-ear-toggle" + (studyInkMode() ? " on" : "");
