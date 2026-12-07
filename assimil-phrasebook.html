@@ -517,6 +517,8 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
   <!-- 「思い出す」は2026-10-16bでは§タブの中にあったが、使いにくいので独立したタブにした(Mayの依頼、16c) -->
   <button id="tabStudy">単語/フレーズ<span class="tab-n" id="tabStudyN"></span></button>
   <!-- §を思い出すのは別のタブ(2026-11-28b、Mayの依頼「§は単語/フレーズとは別タブに」)。Assimil の「§」(一覧)と紛れないよう「文法」 -->
+  <!-- 本文の1行を思い出す(2026-12-08c、Mayの依頼)。単語を練習した課の行が自動で入る -->
+  <button id="tabLine">本文<span class="tab-n" id="tabLineN"></span></button>
   <button id="tabGram">文法<span class="tab-n" id="tabGramN"></span></button>
 </div>
 <div class="tabs tabs-sub" id="subAssimil">
@@ -602,6 +604,10 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 <!-- 復習 → 文法(2026-11-28b)。§を思い出す。仕組みは単語/フレーズと同じ(renderStudy を studyMode="gram" で描く) -->
 <section id="pageGram" style="display:none">
   <div id="gramList"></div>
+</section>
+<!-- 復習 → 本文(2026-12-08c)。本文の1行を思い出す。renderStudy を studyMode="line" で描く -->
+<section id="pageLine" style="display:none">
+  <div id="lineList"></div>
 </section>
 
 <!-- 復習 → タグ(2026-11-21)。今日のタグと、言語をまたぐタグの一覧 -->
@@ -885,7 +891,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-08b";
+const BUILD = "2026-12-08c";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -2477,10 +2483,10 @@ function renderCmp(lang){
 }
 
 /* ---------- tabs ---------- */
-const pages = {tabStudy:"pageStudy", tabGram:"pageGram", tabLesson:"pageLesson", tabSearch:"pageSearch", tabFav:"pageFav",
+const pages = {tabStudy:"pageStudy", tabGram:"pageGram", tabLine:"pageLine", tabLesson:"pageLesson", tabSearch:"pageSearch", tabFav:"pageFav",
                tabImport:"pageImport", tabSettings:"pageSettings", tabTag:"pageTag"};
 /* タブの組(2026-11-21)。上の段のボタン → 下の段とその中のタブ。設定・取込はどの組にも入らない(下の段を出さない) */
-const TAB_GROUPS = {grpReview: {sub: "subReview", tabs: ["tabTag", "tabStudy", "tabGram"]},
+const TAB_GROUPS = {grpReview: {sub: "subReview", tabs: ["tabTag", "tabStudy", "tabLine", "tabGram"]},
                     grpAssimil: {sub: "subAssimil", tabs: ["tabLesson", "tabSearch", "tabFav", "tabImport"]}};
 const tabGroupLast = {grpReview: "tabStudy", grpAssimil: "tabLesson"};   // 上の段を押したら、その組で最後に開いていたタブへ
 function tabGroupOf(t){ return Object.keys(TAB_GROUPS).find(g=>TAB_GROUPS[g].tabs.includes(t)) || ""; }
@@ -2508,7 +2514,7 @@ function showTab(t){
   if(t==="tabSearch"){ renderSearch(); if(!(navigator.maxTouchPoints > 0)) $("q").focus(); }
   if(t==="tabFav") renderFavs();
   // 頭へ戻してから描く(2026-11-18)。描いたあとに戻すと、画面が低いときにカードの文が下に隠れたままになる
-  if(t==="tabStudy" || t==="tabGram"){ studyMode = t === "tabGram" ? "gram" : "word";   // 文法タブ(2026-11-28b)
+  if(t==="tabStudy" || t==="tabGram" || t==="tabLine"){ studyMode = t === "tabGram" ? "gram" : t === "tabLine" ? "line" : "word";   // 文法タブ(2026-11-28b)・本文タブ(12-08c)
     studyQueue = null; studyShown = 0; studyEarKey = null; studyShownKey = null; window.scrollTo(0,0); renderStudy(); }
   if(t==="tabSettings"){ renderLangs(); renderStoreInfo(); renderFontScale(); syncPaint(); }
   if(t==="tabTag"){ window.scrollTo(0,0); renderTagPage(); }
@@ -5122,6 +5128,7 @@ function importData(raw, msgEl){
         due: String(x.due || studyToday()), interval: Number(x.interval) || 0, reps: Number(x.reps) || 0,
         lapses: Number(x.lapses) || 0, added: x.added || Date.now(), last: x.last || 0 };
       if(x.form) rec.form = String(x.form);
+      if(x.off) rec.off = 1;   // 外した§・本文の行(2026-12-08c)
       const j = db.study.findIndex(y=>y.lang===rec.lang && y.lesson===rec.lesson && y.text===rec.text);
       if(j < 0){ db.study.push(rec); studyAdded++; }
       else if((rec.last||0) > (db.study[j].last||0)){ if(!rec.form && db.study[j].form) rec.form = db.study[j].form; db.study[j] = rec; studyUpdated++; }
@@ -6706,7 +6713,7 @@ function studySpreadDue(iv, rec){
   if(iv < 7) return studyAddDays(iv);
   const w = iv >= 14 ? 2 : 1;
   const cnt = {};
-  (db.study || []).forEach(x=>{ if(x !== rec) cnt[x.due] = (cnt[x.due] || 0) + 1; });
+  (db.study || []).forEach(x=>{ if(x !== rec && !x.off) cnt[x.due] = (cnt[x.due] || 0) + 1; });
   let best = null;
   [0, -1, 1, -2, 2].filter(d=>Math.abs(d) <= w).forEach(d=>{
     const day = studyAddDays(iv + d), n = cnt[day] || 0;
@@ -6716,8 +6723,9 @@ function studySpreadDue(iv, rec){
 }
 /* 2026-11-28b: 単語(word)と§(gram)を別のタブにした。今どちらを描いているか。数・上限・列はこの種類ごと */
 let studyMode = "word";
-function studyKindOf(x){ return isGramRec(x) ? "gram" : "word"; }
-function studyMine(mode = studyMode){ return (db.study||[]).filter(x=>studyKindOf(x) === mode); }
+function studyKindOf(x){ return isGramRec(x) ? "gram" : isLineRec(x) ? "line" : "word"; }
+/* off = 外した印(2026-12-08c)。§と本文の行は自動で入るので、外したものは記録を消さずに印を残す(消すとまた自動で入ってしまう) */
+function studyMine(mode = studyMode){ return (db.study||[]).filter(x=>!x.off && studyKindOf(x) === mode); }
 function studyDue(mode = studyMode){ const t = studyToday(); return studyMine(mode).filter(x=>x.due <= t); }
 // 覚えたい語の、本文・題での近い形(2026-11-06)。語の頭が長く同じ語を、似ている順に3つまで。
 // アクセントは外して比べる(préférer と préfère)。空白で語を区切らない言語(中・泰)は出さない
@@ -6752,13 +6760,88 @@ function formCandidates(lang, lesson, text){
 const GRAM_KEY = "§:";
 function isGramRec(x){ return !!x && String(x.text || "").startsWith(GRAM_KEY); }
 function gramOfRec(x){ const id = String(x.text).slice(GRAM_KEY.length); return db.grammar.find(g=>g.id === id) || null; }
-function gramStudyRec(g){ return studyRec(g.lang, g.lesson != null ? g.lesson : 0, GRAM_KEY + g.id); }
+function gramStudyRec(g){ const r = studyRec(g.lang, g.lesson != null ? g.lesson : 0, GRAM_KEY + g.id); return r && !r.off ? r : null; }
 function gramCanStudy(g){ return !!g && g.type === "grammar" && !!g.id && (g.examples || []).length > 0; }
 function toggleGramStudy(g){ toggleStudy(g.lang, g.lesson != null ? g.lesson : 0, GRAM_KEY + g.id); }
+/* 本文の1行を思い出す(2026-12-08c、Mayの依頼。3案のうち「2」)。記録は text を "¶:" + 行の文 にして db.study に持つ。
+   表=その行の訳(耳から先にがオンなら声だけ)、答え=本文・読み・訳・声・その行の§。
+   行を分けたり直したりすると、前の文の記録は「見つからない」になる(カードから外せる。新しい行はまた自動で入る)。
+   戻すなら #tabLine のボタンと pageLine を消す(db.study の ¶: の記録は残っても害はない) */
+const LINE_KEY = "¶:";
+function isLineRec(x){ return !!x && String(x.text || "").startsWith(LINE_KEY); }
+function lineTextOfRec(x){ return String(x.text).slice(LINE_KEY.length); }
+/* 自動で入れる(2026-12-08c、Mayが選んだ形)。
+   §: 各言語で単語を練習した(一度でも答えた)課のうち一番先の課まで、その手前の§を全部(復習回の§も)。例文のある§だけ。
+   本文: 単語を練習した課の行を全部(訳のある行だけ)。
+   一度に全部は入れず、その日の「新しい§/日」「新しい行/日」に足りないぶんだけ、そのつど足す。言語を順に回し、課の若い順。
+   外したもの(off)・もう入っているものは入れない。戻すなら renderStudy と updateStudyTab の studyAutoFill の呼び出しを消す */
+const studyAutoLeft = {gram: 0, line: 0};
+function studyAutoCands(mode){
+  const have = new Set((db.study || []).map(x=>x.lang + "|" + x.lesson + "|" + x.text));
+  const mx = {}, done = {};
+  (db.study || []).forEach(x=>{
+    if(x.off || studyKindOf(x) !== "word" || !(x.reps > 0)) return;
+    if(!(mx[x.lang] >= x.lesson)) mx[x.lang] = x.lesson;
+    (done[x.lang] || (done[x.lang] = new Set())).add(x.lesson);
+  });
+  const by = new Map();
+  const put = (lang, c)=>{ if(have.has(c.lang + "|" + c.lesson + "|" + c.text)) return; if(!by.has(lang)) by.set(lang, []); by.get(lang).push(c); };
+  if(mode === "gram"){
+    (db.grammar || []).forEach((g, k)=>{
+      if(!gramCanStudy(g) || g.lesson == null || !(mx[g.lang] >= g.lesson)) return;
+      put(g.lang, {lang: g.lang, lesson: g.lesson, text: GRAM_KEY + g.id, o: k});
+    });
+  } else if(mode === "line"){
+    const ja = new Set();
+    db.notes.forEach(n=>{ if((n.type || "phrase") === "phrase" && n.ja && done[n.lang] && done[n.lang].has(n.lesson)) ja.add(n.lang + "|" + n.lesson + "|" + n.text); });
+    db.lessons.forEach(L=>{
+      if(!done[L.lang] || !done[L.lang].has(L.lesson)) return;
+      (L.phrases || []).forEach((t, i)=>{
+        if(!String(t).trim() || !ja.has(L.lang + "|" + L.lesson + "|" + t)) return;
+        put(L.lang, {lang: L.lang, lesson: L.lesson, text: LINE_KEY + t, o: i});
+      });
+    });
+  } else return [];
+  const lists = [...by.values()].map(a=>a.sort((x, y)=>x.lesson - y.lesson || x.o - y.o));
+  const out = [];
+  for(let k = 0; lists.some(a=>k < a.length); k++) lists.forEach(a=>{ if(k < a.length) out.push(a[k]); });
+  return out;
+}
+function studyAutoFill(mode){
+  if(mode !== "gram" && mode !== "line") return 0;
+  const t = studyToday();
+  const fresh = studyMine(mode).filter(x=>studyIsNew(x) && x.due <= t).length;
+  const cap = studyNewCap(mode);
+  const want = Math.max(0, cap - studyNewUsed(mode) - fresh);
+  const cands = studyAutoCands(mode);
+  const take = cands.slice(0, want), now = Date.now();
+  take.forEach((c, k)=>db.study.push({lang: c.lang, lesson: c.lesson, text: c.text, due: t, interval: 0, reps: 0, lapses: 0, added: now + k, last: 0}));
+  studyAutoLeft[mode] = cands.length - take.length;
+  if(take.length) save();
+  return take.length;
+}
+/* その行を例文に持つ§(2026-12-08c、Mayの依頼。3案のうち「3」)。単語と本文のカードの答えに題を出し、押すと§の小窓 */
+function gramsOfLine(lang, lesson, text){
+  return (db.grammar || []).filter(g=>g.type === "grammar" && (g.examples || []).some(e=>(e.lang || g.lang) === lang && e.lesson === lesson && e.text === text));
+}
+function studyGramChipsHtml(gs){
+  if(!gs.length) return "";
+  return '<div class="study-gq" style="margin-top:10px">この行の§</div>'
+    + gs.map((g, k)=>'<button class="study-gex st-gram" data-k="' + k + '">§ ' + esc(g.topic) + '</button>').join("");
+}
+function studyGramChipsBind(card, gs){
+  card.querySelectorAll(".st-gram").forEach(b=>{ b.onclick = ()=>openGrammarPopup(gs[Number(b.dataset.k)], b.getBoundingClientRect()); });
+}
 function gramLearnLabel(g){ return gramStudyRec(g) ? "★ 覚えたい(外す)" : "☆ 覚えたい"; }
 function toggleStudy(lang, lesson, text){
   const i = db.study.findIndex(x=>x.lang===lang && x.lesson===lesson && x.text===text);
-  if(i >= 0) db.study.splice(i, 1);
+  if(i >= 0){
+    const x = db.study[i];
+    // §・本文の行は自動で入るので、外すときは off の印を残す。もう一度付けたら印を外して今日から(2026-12-08c)
+    if(x.off){ delete x.off; x.due = studyToday(); x.last = Date.now(); }
+    else if(studyKindOf(x) !== "word"){ x.off = 1; x.last = Date.now(); }
+    else db.study.splice(i, 1);
+  }
   else db.study.push({lang, lesson, text, due: studyToday(), interval: 0, reps: 0, lapses: 0, added: Date.now(), last: 0});
   save();
   updateStudyTab();
@@ -6810,7 +6893,9 @@ function updateStudyTab(){
   const n = studyPick("word").list.length;   // 上限を掛けたあとの数(2026-11-06)。出る数と札の数を合わせる
   el.textContent = n ? String(n) : "";
   const ge = $("tabGramN");   // 文法タブ(2026-11-28b)
-  if(ge){ const gn = studyPick("gram").list.length; ge.textContent = gn ? String(gn) : ""; }
+  if(ge){ studyAutoFill("gram"); const gn = studyPick("gram").list.length; ge.textContent = gn ? String(gn) : ""; }
+  const le = $("tabLineN");   // 本文タブ(2026-12-08c)
+  if(le){ studyAutoFill("line"); const ln = studyPick("line").list.length; le.textContent = ln ? String(ln) : ""; }
   if(typeof updateTagTab === "function") updateTagTab();
 }
 // 文の読みを、隠した語の分だけ伏せて(hide)、または印を付けて返す(2026-10-24、Mayの依頼)。
@@ -6843,11 +6928,16 @@ const STUDY_NEW_STEPS = [30, 50, 70, 100];
 const STUDY_NEW_DEFAULT = 70;
 // §は別の上限(2026-11-28b)。§は1件が重いので、初めは30件
 const GRAM_NEW_DEFAULT = 30;
-function studyNewKey(mode){ return mode === "gram" ? ".gramNew" : ".studyNew"; }
+/* 2026-12-08c: §と本文の行は自動で入るようになったので、少ない数から選べるようにした(§・行とも 5〜50、既定10)。
+   単語はそのまま。戻すなら studyNewSteps を STUDY_NEW_STEPS だけに、既定を GRAM_NEW_DEFAULT に */
+const AUTO_NEW_STEPS = [5, 10, 20, 30, 50];
+const AUTO_NEW_DEFAULT = 10;
+function studyNewSteps(mode = studyMode){ return mode === "word" ? STUDY_NEW_STEPS : AUTO_NEW_STEPS; }
+function studyNewKey(mode){ return mode === "gram" ? ".gramNew" : mode === "line" ? ".lineNew" : ".studyNew"; }
 function studyNewCap(mode = studyMode){
-  const def = mode === "gram" ? GRAM_NEW_DEFAULT : STUDY_NEW_DEFAULT;
+  const def = mode === "word" ? STUDY_NEW_DEFAULT : AUTO_NEW_DEFAULT;
   try{ const v = Number(localStorage.getItem(KEY + studyNewKey(mode)));
-    return STUDY_NEW_STEPS.includes(v) ? v : def; }catch(e){ return def; }
+    return studyNewSteps(mode).includes(v) ? v : def; }catch(e){ return def; }
 }
 function studyIsNew(x){ return !(x.reps > 0); }
 /* 上限は「1回の机に向かう時間」ではなく「その日」に掛ける(2026-11-06)。
@@ -6906,7 +6996,26 @@ function renderStudyList(box){
         + ((x.lapses||0) ? ' · <span class="sr-miss">出なかった ' + x.lapses + ' 回</span>' : '')
         + ((x.reps||0) ? ' · 練習 ' + x.reps + ' 回' : ' · まだ') + '</div></div><button class="sr-x">外す</button>';
       row.querySelector(".sr-x").onclick = ()=>{
-        if(!confirm("「§ " + (g ? g.topic : "") + "」を覚えたいから外しますか?(練習の記録も消えます)")) return;
+        if(!confirm("「§ " + (g ? g.topic : "") + "」を覚えたいから外しますか?(外した§は自動ではもう入りません)")) return;
+        toggleStudy(x.lang, x.lesson, x.text); studyQueue = null; studyShown = 0; renderStudy();
+      };
+      wrap.appendChild(row);
+      return;
+    }
+    if(isLineRec(x)){   // 本文の行(2026-12-08c)
+      const lt = lineTextOfRec(x), ln = getNote(x.lang, x.lesson, lt) || {};
+      const row = document.createElement("div");
+      row.className = "study-row";
+      row.innerHTML = '<div class="sr-body"><div class="sr-w" dir="auto"></div>'
+        + (ln.ja ? '<div class="sr-ja"></div>' : '')
+        + '<div class="sr-meta">' + esc(x.lang) + ' · L' + x.lesson + ' · '
+        + (x.due <= t ? "今日" : "次は " + esc(x.due.slice(5).replace("-", "/")))
+        + ((x.lapses||0) ? ' · <span class="sr-miss">出なかった ' + x.lapses + ' 回</span>' : '')
+        + ((x.reps||0) ? ' · 練習 ' + x.reps + ' 回' : ' · まだ') + '</div></div><button class="sr-x">外す</button>';
+      row.querySelector(".sr-w").textContent = lt;
+      if(ln.ja) row.querySelector(".sr-ja").textContent = ln.ja;
+      row.querySelector(".sr-x").onclick = ()=>{
+        if(!confirm("この行を覚えたいから外しますか?(外した行は自動ではもう入りません)")) return;
         toggleStudy(x.lang, x.lesson, x.text); studyQueue = null; studyShown = 0; renderStudy();
       };
       wrap.appendChild(row);
@@ -7188,7 +7297,7 @@ function updateTagTab(){
   try{ const t = tagDayToday(); n = t && !t.done ? 1 : 0; }catch(e){}
   el.textContent = n ? "1" : "";
   const g = $("grpReviewN");
-  if(g){ const s = Number(($("tabStudyN") || {}).textContent || 0) + Number(($("tabGramN") || {}).textContent || 0) + n; g.textContent = s ? String(s) : ""; }   // 文法タブの数も足す(2026-11-28b)
+  if(g){ const s = Number(($("tabStudyN") || {}).textContent || 0) + Number(($("tabGramN") || {}).textContent || 0) + Number(($("tabLineN") || {}).textContent || 0) + n; g.textContent = s ? String(s) : ""; }   // 文法タブの数も足す(2026-11-28b)
 }
 // 答えたときの処理(単語・§で共通。2026-11-28 に単語のカードから切り出した)
 function studyGradeApply(rec, g, label){
@@ -7254,9 +7363,76 @@ function renderGramCard(box, rec, cardKey){
   card.querySelectorAll(".gr-text").forEach(b=>{ b.onclick = ()=>{ const x = exs[Number(b.dataset.k)]; jumpTo(x.e.lang, x.e.lesson, x.e.text); }; });
   card.querySelector(".st-seen").onclick = ()=>studyGradeApply(rec, "good", "§ " + g.topic);
   card.querySelector(".st-drop").onclick = ()=>{
-    if(!confirm("「§ " + g.topic + "」を覚えたいから外しますか?(練習の記録も消えます)")) return;
+    if(!confirm("「§ " + g.topic + "」を覚えたいから外しますか?(外した§は自動ではもう入りません。§の小窓の☆でまた入れられます)")) return;
     toggleStudy(rec.lang, rec.lesson, rec.text); studyQueue.shift(); studyShown = 0; renderStudy();
   };
+}
+/* 本文の1行のカード(2026-12-08c)。表=訳(耳から先にがオンなら声だけ)、答え=本文・読み・訳・その行の§ */
+function renderLineCard(box, rec, cardKey){
+  const lang = rec.lang, lesson = rec.lesson, text = lineTextOfRec(rec);
+  const L = findLesson(lang, lesson), i = L ? L.phrases.indexOf(text) : -1;
+  const card = document.createElement("div");
+  card.className = "card study-card";
+  const newCard = studyShownKey !== cardKey;
+  studyShownKey = cardKey;
+  const showTop = ()=>{ if(!newCard) return;
+    const r = card.getBoundingClientRect();
+    if(r.top < 8 || r.top > window.innerHeight * 0.5) window.scrollBy(0, r.top - 8); };
+  let html = '<div class="meta">' + esc(lang) + ' · L' + lesson + (i >= 0 ? ' · ' + (i + 1) + '行目' : '') + ' · 本文</div>';
+  if(i < 0){
+    // 行を分けた・直したあとの古い記録。消してよい(新しい行はまた自動で入る)
+    card.innerHTML = html + '<div class="study-ja">この行は本文に見つかりません(行を分けたり直したりしたあとの古い記録です)。</div>'
+      + '<div class="study-sen" dir="auto" style="opacity:.6">' + esc(text) + '</div>'
+      + '<button class="st-drop">この記録を消す</button>';
+    box.appendChild(card);
+    card.querySelector(".st-drop").onclick = ()=>{
+      const j = db.study.indexOf(rec); if(j >= 0) db.study.splice(j, 1);
+      save(); studyQueue.shift(); studyShown = 0; renderStudy(); };
+    return;
+  }
+  const pn = getNote(lang, lesson, text) || {};
+  const hasVoice = !!(spansOf(lang, lesson) || [])[i];
+  const play = ()=>{ if(hasVoice) playSpan(lang, lesson, i, null); };
+  const spd = ()=>'<button class="btn soft st-spd">' + speedLabel(currentSpeed(lang)) + '</button>';
+  const ear = studyEarMode() && hasVoice;
+  // 表を出せないとき(訳も声も無い)は、答えから
+  if(studyShown < 2 && !pn.ja && !ear) studyShown = 2;
+  if(studyShown < 2){
+    if(ear) html += '<div class="study-ear">文を聞いて、意味を思い出してください。</div>';
+    else html += '<div class="study-sen" style="font-size:calc(17px * var(--fs,1))">' + esc(pn.ja) + '</div>'
+      + '<div class="study-gq">この意味の文を思い出してください。</div>';
+    html += '<div class="study-acts">'
+      + (ear ? '<button class="btn soft st-play">▶ もう一度聞く</button>' + spd() : '')
+      + '<button class="btn st-show">答えを見る</button></div>';
+  } else {
+    html += '<div class="study-sen" dir="auto">' + esc(text) + '</div>';
+    if(pn.roman) html += '<div class="study-sroman" dir="auto">' + esc(pn.roman) + '</div>';
+    if(pn.ja) html += '<div class="study-ja">' + esc(pn.ja) + '</div>';
+    html += studyGramChipsHtml(gramsOfLine(lang, lesson, text));
+    html += '<div class="study-acts">'
+      + (hasVoice ? '<button class="btn soft st-play">▶ もう一度聞く</button>' + spd() : '')
+      + '<button class="btn soft st-go">原文へ</button>'
+      + '</div><div class="study-acts study-grade">'
+      + '<button class="btn st-g" data-g="good">思い出せた</button>'
+      + '<button class="btn soft st-g" data-g="again">出なかった</button></div>';
+  }
+  html += '<button class="st-drop">覚えたいから外す</button>';
+  card.innerHTML = html;
+  box.appendChild(card);
+  studyInkAttach(card, cardKey);
+  showTop();
+  const q = c=>card.querySelector(c);
+  if(q(".st-play")) q(".st-play").onclick = play;
+  if(q(".st-spd")){ const b = q(".st-spd"); bindSpeedBtn(b, d=>{ b.textContent = speedLabel(speedStep(d, lang)); }); }
+  if(q(".st-show")) q(".st-show").onclick = ()=>{ studyShown = 2; renderStudy(); if(!ear) play(); };
+  if(q(".st-go")) q(".st-go").onclick = ()=>jumpTo(lang, lesson, text);
+  if(studyShown >= 2) studyGramChipsBind(card, gramsOfLine(lang, lesson, text));
+  card.querySelectorAll(".st-g").forEach(b=>{ b.onclick = ()=>studyGradeApply(rec, b.dataset.g, String(pn.ja || text).slice(0, 20)); });
+  q(".st-drop").onclick = ()=>{
+    if(!confirm("この行を覚えたいから外しますか?(外した行は自動ではもう入りません)")) return;
+    toggleStudy(rec.lang, rec.lesson, rec.text); studyQueue.shift(); studyShown = 0; renderStudy();
+  };
+  if(newCard && studyShown < 2 && ear) play();
 }
 // §のカード(2026-11-28)。表=例文(音・耳から先に・書く欄)、意味=例文の訳、答え=§の題と説明
 // 2026-12-08b から使っていない(上の「読み返す」に替えた)。戻すなら renderStudy の呼び出しをこちらに
@@ -7359,7 +7535,7 @@ function studyMissToday(){
   Object.keys(n).forEach(k=>{
     const [l, ls, ...t] = k.split("|");
     const rec = studyRec(l, Number(ls), t.join("|"));
-    if(!rec || isGramRec(rec)) return;
+    if(!rec || studyKindOf(rec) !== "word") return;
     const g = l + "|" + ls;
     if(!by.has(g)) by.set(g, {lang: l, lesson: Number(ls), words: [], times: 0});
     const o = by.get(g); o.words.push(rec.text); o.times += n[k];
@@ -7386,18 +7562,23 @@ function renderStudyMissToday(box){
 function renderStudy(){
   updateStudyTab();
   const gramMode = studyMode === "gram";   // 文法タブ(2026-11-28b)
-  const U = gramMode ? "件" : "語";
-  const box = $(gramMode ? "gramList" : "studyList");
+  const lineMode = studyMode === "line";   // 本文タブ(2026-12-08c)
+  const U = gramMode ? "件" : lineMode ? "行" : "語";
+  const NOUN = gramMode ? "§" : lineMode ? "行" : "語";
+  const box = $(gramMode ? "gramList" : lineMode ? "lineList" : "studyList");
   box.innerHTML = "";
+  if(!studyQueue) studyAutoFill(studyMode);   // §・本文の行は自動で入れる(2026-12-08c)
   if(!studyMine().length){
     box.insertAdjacentHTML("beforeend", gramMode
-      ? '<div class="empty-msg">覚えたい§はまだありません。<br>§の小窓や「全言語で見る」のページで「☆ 覚えたい」を押すと、ここに出ます(例文のある§だけ)。</div>'
+      ? '<div class="empty-msg">覚えたい§はまだありません。<br>単語/フレーズで単語を練習すると、その課までの§がここに自動で入ります。§の小窓の「☆ 覚えたい」でも入れられます(例文のある§だけ)。</div>'
+      : lineMode
+      ? '<div class="empty-msg">まだ行がありません。<br>単語/フレーズで単語を練習すると、その課の本文の行(訳のある行)がここに自動で入ります。</div>'
       : '<div class="empty-msg">覚えたい単語はまだありません。<br>レッスンの下の単語を押して、小窓の「☆ 覚えたい」を押すと、ここに出ます。</div>');
     return;
   }
   if(!studyQueue){
     const pick = studyPick();            // 上限と並び(2026-11-06)
-    studyHeld = pick.held;
+    studyHeld = pick.held + (studyAutoLeft[studyMode] || 0);   // まだ入れていない§・行も(2026-12-08c)
     studyQueue = pick.list.map(x=>x.lang + "|" + x.lesson + "|" + x.text);
     studyShown = 0;
   }
@@ -7411,8 +7592,8 @@ function renderStudy(){
   head.className = "study-head";
   const miss = studyMine().filter(x=>(x.lapses||0) >= 2).length;
   head.appendChild(document.createTextNode(
-    "今日の残り " + studyQueue.length + " " + U + " / 覚えたい" + (gramMode ? "§ " : "単語 ") + studyMine().length + " " + U
-    + (miss && !gramMode ? " / よく出なかった語 " + miss + " " + U : "")));   // 2026-12-08b: 文法は「出なかった」が無くなったので出さない
+    "今日の残り " + studyQueue.length + " " + U + " / 覚えたい" + (gramMode ? "§ " : lineMode ? "行 " : "単語 ") + studyMine().length + " " + U
+    + (miss && !gramMode ? " / よく出なかった" + NOUN + " " + miss + " " + U : "")));   // 2026-12-08b: 文法は「出なかった」が無くなったので出さない
   // 耳から先に(2026-11-06、Mayの依頼)。文字を隠して文を鳴らし、聞いてから文字を見る
   const earBtn = document.createElement("button");
   earBtn.className = "study-ear-toggle" + (studyEarMode() ? " on" : "");
@@ -7434,9 +7615,9 @@ function renderStudy(){
   // 1日に出す新しい語の数(2026-11-06)
   const capLab = document.createElement("label");
   capLab.style.cssText = "margin-left:4px";
-  capLab.appendChild(document.createTextNode(gramMode ? "新しい§/日 " : "新しい語/日 "));
+  capLab.appendChild(document.createTextNode("新しい" + NOUN + "/日 "));
   const capSel = document.createElement("select");
-  STUDY_NEW_STEPS.forEach(n=>{
+  studyNewSteps().forEach(n=>{
     const o = document.createElement("option");
     o.value = String(n); o.textContent = n ? n + U : "制限なし";
     if(n === studyNewCap()) o.selected = true;
@@ -7456,17 +7637,18 @@ function renderStudy(){
     const nx = later[0];
     const nDay = nx ? later.filter(x=>x.due===nx.due).length : 0;
     box.insertAdjacentHTML("beforeend", '<div class="empty-msg">今日の分は終わりました。'
-      + (studyHeld ? '<br>新しい' + (gramMode ? '§' : '語') + 'はあと ' + studyHeld + ' ' + U + 'ありますが、1日 ' + studyNewCap()
+      + (studyHeld ? '<br>新しい' + NOUN + 'はあと ' + studyHeld + ' ' + U + 'ありますが、1日 ' + studyNewCap()
           + ' ' + U + 'までにしてあるので明日に回しました(今日はもう ' + studyNewUsed()
-          + ' ' + U + ')。<br>もっとやるなら上の「新しい' + (gramMode ? '§' : '語') + '/日」を変えてください。' : '')
+          + ' ' + U + ')。<br>もっとやるなら上の「新しい' + NOUN + '/日」を変えてください。' : '')
       + (nx ? '<br>次は ' + esc(nx.due.slice(5).replace("-", "/")) + ' に ' + nDay + ' ' + U + 'です。' : '') + '</div>');
-    if(!gramMode) renderStudyMissToday(box);   // 今日「出なかった」語の多い課(2026-12-04b)
+    if(!gramMode && !lineMode) renderStudyMissToday(box);   // 今日「出なかった」語の多い課(2026-12-04b)
     return;
   }
   const [lang, nStr, ...tp] = studyQueue[0].split("|");
   const lesson = Number(nStr), word = tp.join("|");
   const rec = studyRec(lang, lesson, word);
   if(isGramRec(rec)){ renderGramCard(box, rec, studyQueue[0]); return; }   // §のカード(2026-11-28)
+  if(isLineRec(rec)){ renderLineCard(box, rec, studyQueue[0]); return; }   // 本文の行のカード(2026-12-08c)
   const wn = getNote(lang, lesson, word, "word") || {};
   const sen = studySentence(rec);
   const card = document.createElement("div");
@@ -7533,6 +7715,7 @@ function renderStudy(){
     html += '<div class="study-ans" dir="auto">' + esc(word)
       + (wn.roman ? ' <span class="study-roman">' + esc(wn.roman) + '</span>' : '') + '</div>';
     html += '<div class="study-memo-slot"></div>';   // メモ(答えを見たあとだけ。先に出すと意味のヒントになる)
+    if(sen && !sen.title) html += studyGramChipsHtml(gramsOfLine(lang, lesson, sen.text));   // その行の§(2026-12-08c)
   }
   html += '<div class="study-acts">';
   if(studyShown < 2){
@@ -7556,6 +7739,7 @@ function renderStudy(){
   card.innerHTML = html;
   box.appendChild(card);
   prismStudyDecor(card, lang, word, studyShown >= 2);
+  if(studyShown >= 2 && sen && !sen.title) studyGramChipsBind(card, gramsOfLine(lang, lesson, sen.text));   // その行の§(2026-12-08c)
   // studyMemoAttach(card, lang, lesson, word);   // 一言メモは2026-11-27に外した(戻すならこの行を生かす)
   studyInkAttach(card, cardKey);
   showTop();
