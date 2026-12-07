@@ -509,8 +509,8 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 </style>
 </head>
 <body>
-<!-- 設定は上の段のタブから外し、Prismと同じく右上の歯車に(2026-12-08e、Mayの依頼)。戻すなら .hlinks を前の Player だけの a に戻し、#tabSettings の style を外す -->
-<header>Language Atlas<small>レッスンのフレーズと単語を呼び出す</small><span class="hlinks"><a class="hlink" href="./index.html">▶ Player</a><a class="hlink icon" id="gearLink" href="#" title="設定" onclick="event.preventDefault();showTab('tabSettings')">⚙</a></span></header>
+<!-- 設定は上の段のタブから外し、Prismと同じく右上の歯車に(2026-12-08e、Mayの依頼)。12-08g で歯車を Player の左へ(押し間違えるため)。戻すなら .hlinks を前の Player だけの a に戻し、#tabSettings の style を外す -->
+<header>Language Atlas<small>レッスンのフレーズと単語を呼び出す</small><span class="hlinks"><a class="hlink icon" id="gearLink" href="#" title="設定" onclick="event.preventDefault();showTab('tabSettings')">⚙</a><a class="hlink" href="./index.html">▶ Player</a></span></header>
 
 <!-- タブを2段にした(2026-11-21、Mayの依頼)。上の段が「復習 / Assimil / 設定」、下の段がその中身。
      復習 = タグ(今日のタグ。前は「思い出す」の上にあった) / 単語/フレーズ(前の「思い出す」)
@@ -903,7 +903,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-08f";
+const BUILD = "2026-12-08g";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
