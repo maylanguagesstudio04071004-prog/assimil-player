@@ -373,7 +373,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-01e";
+const BUILD = "2026-12-08a";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -1495,21 +1495,24 @@ function themeCard(t){
    まとまった言い回し、その他をタブでわけて」)。タブの並びは THEME_TABS が正本。
    「データから拾った候補」も同じ日に「別タブに」とMayが足したので、6つ目のタブにした。
    選んだタブはこの端末に覚える（localStorage。書き出し・同期には入らない）。
-   戻すなら renderThemes() を、タブを作らずに全部の群を縦に並べる形に戻す（下の themeGroupHtml を順に足すだけ） */
+   戻すなら renderThemes() を、タブを作らずに全部の群を縦に並べる形に戻す（下の themeGroupHtml を順に足すだけ）
+   2026-12-08 Mayの指定で並びを「Atlasの◇と同じ軸・本から来たテーマ・言い回し・Mayの記録・データから」に変え、
+   2つの名前を短くした（前は「まとまった言い回し」「データから拾った候補」）。「その他」は指定に無かったので最後に置いた。
+   新しい端末の既定タブも先頭（atlas）にした。前の並びに戻すなら、下の行を may, atlas, book, phrase, other, cand の順に */
 const THEME_TABS = [
-  {key:"may",    name:"Mayの記録"},
   {key:"atlas",  name:"Atlasの◇と同じ軸"},
   {key:"book",   name:"本から来たテーマ"},
-  {key:"phrase", name:"まとまった言い回し"},
-  {key:"other",  name:"その他"},
-  {key:"cand",   name:"データから拾った候補"}
+  {key:"phrase", name:"言い回し"},
+  {key:"may",    name:"Mayの記録"},
+  {key:"cand",   name:"データから"},
+  {key:"other",  name:"その他"}
 ];
 function themeTabOf(g){
   return g.name === "Mayの記録（Notion）" ? "may"
        : g.name === "Atlasの◇と同じ軸" ? "atlas"
        : g.name === "まとまった言い回し" ? "phrase" : "book";
 }
-let themeTab = (()=>{ try{ return localStorage.getItem(KEY + ".themeTab") || "may"; }catch(e){ return "may"; } })();
+let themeTab = (()=>{ try{ return localStorage.getItem(KEY + ".themeTab") || "atlas"; }catch(e){ return "atlas"; } })();
 function setThemeTab(k){
   themeTab = k;
   try{ localStorage.setItem(KEY + ".themeTab", k); }catch(e){}
@@ -1522,7 +1525,7 @@ function renderThemes(){
     el.innerHTML = '<div class="empty">まだテーマがありません。設定タブからJSONを取り込んでください。</div>';
     return;
   }
-  if(!THEME_TABS.some(t => t.key === themeTab)) themeTab = "may";
+  if(!THEME_TABS.some(t => t.key === themeTab)) themeTab = THEME_TABS[0].key;
   const byName = new Map(db.themes.map(t => [t.name, t]));
   const used = new Set();
   const parts = {may:"", atlas:"", book:"", phrase:"", other:"", cand:""};
