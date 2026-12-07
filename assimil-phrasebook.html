@@ -878,7 +878,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-05c";
+const BUILD = "2026-12-08a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -7240,7 +7240,7 @@ function renderGramCard(box, rec, cardKey){
     const sb = card.querySelector(".st-spd");
     bindSpeedBtn(sb, d=>{ sb.textContent = speedLabel(speedStep(d, e.lang)); });
     card.querySelector(".st-see").onclick = ()=>{ studyEarKey = cardKey; renderStudy(); };
-    studyInkAttach(card, cardKey);
+    // studyInkAttach(card, cardKey);   // 2026-12-08a: 文法には書く欄を出さない(Mayの希望)。戻すならこの行を生かす
     showTop(); play();
     return;
   }
@@ -7278,7 +7278,7 @@ function renderGramCard(box, rec, cardKey){
   html += '</div><button class="st-drop">覚えたいから外す</button>';
   card.innerHTML = html;
   box.appendChild(card);
-  studyInkAttach(card, cardKey);
+  // studyInkAttach(card, cardKey);   // 2026-12-08a: 文法には書く欄を出さない(Mayの希望)。戻すならこの行を生かす
   showTop();
   const q = c=>card.querySelector(c);
   if(q(".st-mean")) q(".st-mean").onclick = ()=>{ studyShown = 1; renderStudy(); };
@@ -7367,7 +7367,7 @@ function renderStudy(){
   inkBtn.className = "study-ear-toggle" + (studyInkMode() ? " on" : "");
   inkBtn.textContent = "書く欄: " + (studyInkMode() ? "オン" : "オフ");
   inkBtn.onclick = ()=>{ lsSet(KEY + ".studyInk", studyInkMode() ? "0" : "1"); renderStudy(); };
-  head.appendChild(inkBtn);
+  if(!gramMode) head.appendChild(inkBtn);   // 2026-12-08a: 文法タブではボタンも出さない。戻すなら if を外す
   // 一覧(2026-11-06、Mayの依頼)
   const listBtn = document.createElement("button");
   listBtn.className = "study-ear-toggle" + (studyView === "list" ? " on" : "");
