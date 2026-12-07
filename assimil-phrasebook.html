@@ -514,12 +514,13 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 </div>
 <div class="tabs tabs-sub" id="subReview" style="display:none">
   <button id="tabTag">タグ<span class="tab-n" id="tabTagN"></span></button>
-  <!-- 「思い出す」は2026-10-16bでは§タブの中にあったが、使いにくいので独立したタブにした(Mayの依頼、16c) -->
-  <button id="tabStudy">単語/フレーズ<span class="tab-n" id="tabStudyN"></span></button>
+  <!-- 並びは 文法 → 本文 → 単語/フレーズ(2026-12-08d、Mayの依頼「大きいものから小さいものの順」)。前は 単語/フレーズ → 本文 → 文法 -->
   <!-- §を思い出すのは別のタブ(2026-11-28b、Mayの依頼「§は単語/フレーズとは別タブに」)。Assimil の「§」(一覧)と紛れないよう「文法」 -->
+  <button id="tabGram">文法<span class="tab-n" id="tabGramN"></span></button>
   <!-- 本文の1行を思い出す(2026-12-08c、Mayの依頼)。単語を練習した課の行が自動で入る -->
   <button id="tabLine">本文<span class="tab-n" id="tabLineN"></span></button>
-  <button id="tabGram">文法<span class="tab-n" id="tabGramN"></span></button>
+  <!-- 「思い出す」は2026-10-16bでは§タブの中にあったが、使いにくいので独立したタブにした(Mayの依頼、16c) -->
+  <button id="tabStudy">単語/フレーズ<span class="tab-n" id="tabStudyN"></span></button>
 </div>
 <div class="tabs tabs-sub" id="subAssimil">
   <button id="tabLesson" class="on">レッスン</button>
@@ -891,7 +892,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-08c";
+const BUILD = "2026-12-08d";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -2486,7 +2487,7 @@ function renderCmp(lang){
 const pages = {tabStudy:"pageStudy", tabGram:"pageGram", tabLine:"pageLine", tabLesson:"pageLesson", tabSearch:"pageSearch", tabFav:"pageFav",
                tabImport:"pageImport", tabSettings:"pageSettings", tabTag:"pageTag"};
 /* タブの組(2026-11-21)。上の段のボタン → 下の段とその中のタブ。設定・取込はどの組にも入らない(下の段を出さない) */
-const TAB_GROUPS = {grpReview: {sub: "subReview", tabs: ["tabTag", "tabStudy", "tabLine", "tabGram"]},
+const TAB_GROUPS = {grpReview: {sub: "subReview", tabs: ["tabTag", "tabGram", "tabLine", "tabStudy"]},
                     grpAssimil: {sub: "subAssimil", tabs: ["tabLesson", "tabSearch", "tabFav", "tabImport"]}};
 const tabGroupLast = {grpReview: "tabStudy", grpAssimil: "tabLesson"};   // 上の段を押したら、その組で最後に開いていたタブへ
 function tabGroupOf(t){ return Object.keys(TAB_GROUPS).find(g=>TAB_GROUPS[g].tabs.includes(t)) || ""; }
