@@ -533,9 +533,10 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
   <button id="tabStudy">単語/フレーズ<span class="tab-n" id="tabStudyN"></span></button>
 </div>
 <div class="tabs tabs-sub" id="subAssimil">
-  <button id="tabLesson" class="on">レッスン</button>
-  <button id="tabSearch">検索</button>
+  <!-- 並びは Lesson → § → 検索、「レッスン」は英語表記に(2026-12-08f、Mayの依頼)。前は レッスン → 検索 → § -->
+  <button id="tabLesson" class="on">Lesson</button>
   <button id="tabFav">§</button>
+  <button id="tabSearch">検索</button>
   <!-- 「取込」タブは2026-09-29に設定の中へ移した(Mayの依頼。全言語の取り込みが終わり、あまり使わないため)。
        ボタンは隠しただけで、画面(pageImport)と切り替えの仕組みはそのまま。戻すなら style を外す -->
   <button id="tabImport" style="display:none">取込</button>
@@ -902,7 +903,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-08e";
+const BUILD = "2026-12-08f";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -2498,7 +2499,7 @@ const pages = {tabStudy:"pageStudy", tabGram:"pageGram", tabLine:"pageLine", tab
                tabImport:"pageImport", tabSettings:"pageSettings", tabTag:"pageTag"};
 /* タブの組(2026-11-21)。上の段のボタン → 下の段とその中のタブ。設定・取込はどの組にも入らない(下の段を出さない) */
 const TAB_GROUPS = {grpReview: {sub: "subReview", tabs: ["tabTag", "tabGram", "tabLine", "tabStudy"]},
-                    grpAssimil: {sub: "subAssimil", tabs: ["tabLesson", "tabSearch", "tabFav", "tabImport"]}};
+                    grpAssimil: {sub: "subAssimil", tabs: ["tabLesson", "tabFav", "tabSearch", "tabImport"]}};
 const tabGroupLast = {grpReview: "tabStudy", grpAssimil: "tabLesson"};   // 上の段を押したら、その組で最後に開いていたタブへ
 function tabGroupOf(t){ return Object.keys(TAB_GROUPS).find(g=>TAB_GROUPS[g].tabs.includes(t)) || ""; }
 function paintTabGroups(t){
