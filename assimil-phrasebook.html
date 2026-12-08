@@ -903,7 +903,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-08g";
+const BUILD = "2026-12-09a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -2495,6 +2495,7 @@ function renderCmp(lang){
 }
 
 /* ---------- tabs ---------- */
+let studyResume = null;   // 戻るボタンで復習のタブへ戻るときだけ立てる。showTab が練習を最初からにしない(2026-12-09a)
 const pages = {tabStudy:"pageStudy", tabGram:"pageGram", tabLine:"pageLine", tabLesson:"pageLesson", tabSearch:"pageSearch", tabFav:"pageFav",
                tabImport:"pageImport", tabSettings:"pageSettings", tabTag:"pageTag"};
 /* タブの組(2026-11-21)。上の段のボタン → 下の段とその中のタブ。設定・取込はどの組にも入らない(下の段を出さない) */
@@ -2528,7 +2529,9 @@ function showTab(t){
   if(t==="tabFav") renderFavs();
   // 頭へ戻してから描く(2026-11-18)。描いたあとに戻すと、画面が低いときにカードの文が下に隠れたままになる
   if(t==="tabStudy" || t==="tabGram" || t==="tabLine"){ studyMode = t === "tabGram" ? "gram" : t === "tabLine" ? "line" : "word";   // 文法タブ(2026-11-28b)・本文タブ(12-08c)
-    studyQueue = null; studyShown = 0; studyEarKey = null; studyShownKey = null; window.scrollTo(0,0); renderStudy(); }
+    if(studyResume === t) renderStudy();   // 原文から戻るボタンで来たときは練習の続きから(2026-12-09a)
+    else { studyQueue = null; studyShown = 0; studyEarKey = null; studyShownKey = null; window.scrollTo(0,0); renderStudy(); } }
+  studyResume = null;
   if(t==="tabSettings"){ renderLangs(); renderStoreInfo(); renderFontScale(); syncPaint(); }
   if(t==="tabTag"){ window.scrollTo(0,0); renderTagPage(); }
   if(t!=="tabLesson") tagReturn = null;   // ほかのタブへ移ったら「#タグに戻る」は片付ける
@@ -3038,7 +3041,11 @@ $("wfQ").oninput = ()=>renderWf();
    タグのページ以外から飛んだとき(検索結果・例文など)は出さない。
    戻すなら tagReturn・tagReturnNext・paintTagReturn と、その呼び出し(jumpTo・showTab・openSubPage・openTagPage)を外す */
 // 2026-11-15b: ◇・§のページ(openTopicPage)の例文から飛んだときも同じボタンで戻る(Mayの依頼)。そのときは {topic, type, y}
-let tagReturn = null, tagReturnNext = null;   // {tag, y} か {topic, type, y}
+// 2026-12-09a: 復習(文法・本文・単語/フレーズ)から原文へ飛んだときも同じボタンで戻る(Mayの依頼)。そのときは {study: タブ, y}。
+//   戻ると練習の続き(同じカード・答えを開いた状態)をそのまま出す。戻すなら jumpTo の studyTabNow の行と、下の study の分岐を外す
+let tagReturn = null, tagReturnNext = null;   // {tag, y} か {topic, type, y} か {study, y}
+const STUDY_TAB_LABEL = {tabGram: "復習の文法", tabLine: "復習の本文", tabStudy: "復習の単語/フレーズ"};
+function studyTabNow(){ return ["tabGram", "tabLine", "tabStudy"].find(t=>$(pages[t]).style.display !== "none") || null; }
 function paintTagReturn(){
   const el = $("tagReturn");
   if(!el) return;
@@ -3046,17 +3053,19 @@ function paintTagReturn(){
   el.style.display = on ? "flex" : "none";
   if(!on) return;
   el.querySelector(".tg-go").textContent = "↩ "
-    + (tagReturn.topic != null ? (tagReturn.type === "concept" ? "◇ " : "§ ") + tagReturn.topic : "#" + tagReturn.tag) + " に戻る";
+    + (tagReturn.study ? STUDY_TAB_LABEL[tagReturn.study] : tagReturn.topic != null ? (tagReturn.type === "concept" ? "◇ " : "§ ") + tagReturn.topic : "#" + tagReturn.tag) + " に戻る";
 }
 $("tagReturn").querySelector(".tg-go").onclick = ()=>{
   if(!tagReturn) return;
   const y = tagReturn.y;
+  if(tagReturn.study){ const t = tagReturn.study; studyResume = t; showTab(t); window.scrollTo(0, y); return; }
   if(tagReturn.topic != null) openTopicPage(tagReturn.topic, tagReturn.type);
   else openTagPage(tagReturn.tag);
   $("mapPanel").scrollTop = y;
 };
 $("tagReturn").querySelector(".tg-x").onclick = ()=>{ tagReturn = null; paintTagReturn(); };
 function jumpTo(lang, no, text){
+  if(!tagReturnNext){ const st = studyTabNow(); if(st) tagReturnNext = {study: st, y: window.scrollY}; }   // 復習から来た(2026-12-09a)
   tagReturn = tagReturnNext; tagReturnNext = null;   // タグのページから来たときだけ残る
   currentLang = lang; currentNo = no; compareMode = false;
   // 例文・検索・語根などから飛ぶ先は本文の行なので、文法解説のタブを開いたままにしない(2026-09-21)
