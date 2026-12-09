@@ -905,7 +905,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-10b";
+const BUILD = "2026-12-10c";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -3384,6 +3384,27 @@ const PRISM_ART = {
   "English": /^(the|a|an|to)\s+/, "Nederlands": /^(de|het|een)\s+/
 };
 let prismIdx = null, prismFrom = "", prismLoading = null;
+/* ほかの言語での言い方(2026-12-10、Mayの依頼「Prismに入れたジグザグをAtlasでも」)。Prismの「Mayの気づき」の語は、
+   同じ意味の語をほかの言語でも並べる(気づきの中身が「色々な言語で同じ言い方」なので)。本の語には出さない(長くなる)。
+   戻すなら prismSense を使う2か所(prismOthersHtml の呼び出し)を外す */
+let prismSense = null;                     // senseId → [{lang, term}]
+const PRISM_NOTICE_SRC = new Set(["may-notice"]);
+const PRISM_LANG_JA = {"English":"英", "Deutsch":"独", "Nederlands":"蘭", "Français":"仏", "Español":"西", "Italiano":"伊",
+  "Русский":"露", "Türkçe":"土", "한국어":"韓", "ไทย":"泰", "Bahasa Indonesia":"尼", "Filipino":"比", "हिन्दी":"ヒ",
+  "中文":"中", "Tiếng Việt":"越", "العربية":"亜"};
+function prismOthersHtml(lang, hits){
+  if(!prismSense) return "";
+  const L = prismLang(lang), seen = new Set(), out = [];
+  hits.forEach(h=>{
+    if(!h.sense || seen.has(h.sense)) return;
+    seen.add(h.sense);
+    const by = new Map();
+    (prismSense.get(h.sense) || []).forEach(x=>{ if(x.lang === L) return; const a = by.get(x.lang) || []; if(!a.includes(x.term)) a.push(x.term); by.set(x.lang, a); });
+    if(!by.size) return;
+    out.push("ほかの言語では(" + esc(h.ja || "") + ")<br>" + [...by].map(([l, ts])=>esc(PRISM_LANG_JA[l] || l) + " " + ts.map(esc).join("・")).join(" / "));
+  });
+  return out.join("<br>");
+}
 /* 会話帳の言い回しの中(2026-11-24、Mayの「旅の指さし会話帳の画像が少なすぎない?」)。
    見出しと完全に同じ語でしか出していなかったので、登録語の約26%にしか会話帳のページが出なかった。
    完全に同じ語が会話帳に無いとき、会話帳の言い回し(〜の型も含む)の中に語として入っていれば、そのページを出す。
@@ -3439,6 +3460,8 @@ function prismIndex(){
   prismLoading = (async ()=>{
     const map = new Map();
     const phr = new Map();
+    const sense = new Map();
+    const addSense = (id, lang, term)=>{ if(!id || !term) return; const a = sense.get(id) || []; a.push({lang: prismLang(lang), term: String(term)}); sense.set(id, a); };
     const addPhr = (lang, term, info)=>{
       String(term || "").split(/\s*[\/／]\s*/).forEach(t=>{   // 言い回しは読点では切らない(文が途中で切れる)
         const n = prismNorm(lang, t);
@@ -3474,7 +3497,9 @@ function prismIndex(){
         const ids = [...((bt.get(e.bookThemeId) || {}).themeIds || []), ...(s.themeIds || [])];
         add(e.lang, e.term, {ja: e.ja || s.name || "", src: src.get(e.sourceId) || e.sourceId || "",
           themes: [...new Set(ids.map(id=>th.get(id)).filter(Boolean))],
-          page: String(e.bookThemeId || "").replace(/^bt:/, ""), srcId: e.srcId || ""});
+          page: String(e.bookThemeId || "").replace(/^bt:/, ""), srcId: e.srcId || "",
+          sense: PRISM_NOTICE_SRC.has(e.sourceId) ? e.senseId : ""});
+        if(PRISM_NOTICE_SRC.has(e.sourceId)) addSense(e.senseId, e.lang, e.term);
       });
       live.entries.forEach(e=>{
         if(!/^sashi-/.test(e.sourceId || "") || !okPhr(e)) return;
@@ -3508,7 +3533,9 @@ function prismIndex(){
               if(!ok(e)) return;
               add(e.lang, e.term, {ja: e.ja || e.sense || "", src: imp.source.title || imp.source.id,
                 themes: [...new Set([...((imp.bookTheme || {}).themes || []), ...(e.themes || [])])],
-                page: imp.source.id + "/" + ((imp.bookTheme || {}).name || ""), srcId: e.srcId || ""});
+                page: imp.source.id + "/" + ((imp.bookTheme || {}).name || ""), srcId: e.srcId || "",
+                sense: PRISM_NOTICE_SRC.has(imp.source.id) ? e.senseKey : ""});
+              if(PRISM_NOTICE_SRC.has(imp.source.id)) addSense(e.senseKey, e.lang, e.term);
             });
           });
           prismFrom = "Prismの同梱データ";
@@ -3517,6 +3544,7 @@ function prismIndex(){
     }
     prismIdx = map;
     prismPhr = phr;
+    prismSense = sense;
     return map;
   })();
   return prismLoading;
@@ -3868,6 +3896,8 @@ function prismStudyDecor(card, lang, word, detail){
     let html = "";
     if(hits.length) html = (viaBase ? "見出し語「" + esc([...new Set(hits.map(h=>h.base))].join("・")) + "」で、Prismの本では<br>" : "🔺 Prismの本では<br>") + hits.slice(0, 4).map(h=>"・" + esc(h.ja || "(訳なし)") + " — " + esc(h.src)).join("<br>")
       + (hits.length > 4 ? "<br>ほか" + (hits.length - 4) + "件" : "");
+    const others = prismOthersHtml(lang, hits);   // Mayの気づきの語は、ほかの言語での言い方も(2026-12-10)
+    if(others) html += "<br>" + others;
     if(inside.length){
       const seen = new Set(), lines = [];
       inside.forEach(h=>{
@@ -6106,11 +6136,16 @@ function openNotePopup(lang, lesson, text, anchorEl, type){
     pl.className = "tr-prism";
     trPop.querySelector(".tr-src").after(pl);
     const prismLine = ()=>{
-      const hits = prismHits(lang, text);
+      let hits = prismHits(lang, text), viaBase = false;
+      /* 綴りで無いときは見出し語(base)で引き直す(2026-12-10、Mayの依頼。カードと同じ)。🔺は付けない。
+         戻すなら次の行を消す */
+      if(!hits.length){ const bh = prismBaseHits(lang, text); if(bh.length){ hits = bh; viaBase = true; } }
       if(!hits.length){ pl.remove(); return; }
-      pl.innerHTML = "🔺 Prismの本にもあります" + (prismFrom ? '<span style="opacity:.7">(' + esc(prismFrom) + ')</span>' : "") + "<br>"
+      const others = prismOthersHtml(lang, hits);
+      pl.innerHTML = (viaBase ? "見出し語「" + esc([...new Set(hits.map(h=>h.base))].join("・")) + "」で、Prismの本にあります" : "🔺 Prismの本にもあります")
+        + (prismFrom ? '<span style="opacity:.7">(' + esc(prismFrom) + ')</span>' : "") + "<br>"
         + hits.slice(0, 4).map(h=>"・" + esc(h.ja || "(訳なし)") + " — " + esc(h.src)).join("<br>")
-        + (hits.length > 4 ? "<br>ほか" + (hits.length - 4) + "件" : "");
+        + (hits.length > 4 ? "<br>ほか" + (hits.length - 4) + "件" : "") + (others ? "<br>" + others : "");
       const th = hits.map(h=>(h.themes || [])[0]).find(Boolean);
       if(th){
         const a = document.createElement("a");
