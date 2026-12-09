@@ -528,7 +528,9 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
   <!-- §を思い出すのは別のタブ(2026-11-28b、Mayの依頼「§は単語/フレーズとは別タブに」)。Assimil の「§」(一覧)と紛れないよう「文法」 -->
   <button id="tabGram">文法<span class="tab-n" id="tabGramN"></span></button>
   <!-- 本文の1行を思い出す(2026-12-08c、Mayの依頼)。単語を練習した課の行が自動で入る -->
-  <button id="tabLine">本文<span class="tab-n" id="tabLineN"></span></button>
+  <!-- 2026-12-10b: Mayが少し使って「本文はなくていい」→ タブを隠した。復習は タグ・文法・単語/フレーズ の3つ。
+       戻すなら style を外し、TAB_GROUPS に "tabLine" を戻し、updateStudyTab の le を $("tabLineN") に戻す(¶:の記録は消していない) -->
+  <button id="tabLine" style="display:none">本文<span class="tab-n" id="tabLineN"></span></button>
   <!-- 「思い出す」は2026-10-16bでは§タブの中にあったが、使いにくいので独立したタブにした(Mayの依頼、16c) -->
   <button id="tabStudy">単語/フレーズ<span class="tab-n" id="tabStudyN"></span></button>
 </div>
@@ -903,7 +905,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-10a";
+const BUILD = "2026-12-10b";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -2499,7 +2501,7 @@ let studyResume = null;   // 戻るボタンで復習のタブへ戻るときだ
 const pages = {tabStudy:"pageStudy", tabGram:"pageGram", tabLine:"pageLine", tabLesson:"pageLesson", tabSearch:"pageSearch", tabFav:"pageFav",
                tabImport:"pageImport", tabSettings:"pageSettings", tabTag:"pageTag"};
 /* タブの組(2026-11-21)。上の段のボタン → 下の段とその中のタブ。設定・取込はどの組にも入らない(下の段を出さない) */
-const TAB_GROUPS = {grpReview: {sub: "subReview", tabs: ["tabTag", "tabGram", "tabLine", "tabStudy"]},
+const TAB_GROUPS = {grpReview: {sub: "subReview", tabs: ["tabTag", "tabGram", "tabStudy"]}   /* 本文タブは12-10bで外した */,
                     grpAssimil: {sub: "subAssimil", tabs: ["tabLesson", "tabFav", "tabSearch", "tabImport"]}};
 const tabGroupLast = {grpReview: "tabStudy", grpAssimil: "tabLesson"};   // 上の段を押したら、その組で最後に開いていたタブへ
 function tabGroupOf(t){ return Object.keys(TAB_GROUPS).find(g=>TAB_GROUPS[g].tabs.includes(t)) || ""; }
@@ -6922,7 +6924,7 @@ function updateStudyTab(){
   el.textContent = n ? String(n) : "";
   const ge = $("tabGramN");   // 文法タブ(2026-11-28b)
   if(ge){ studyAutoFill("gram"); const gn = studyPick("gram").list.length; ge.textContent = gn ? String(gn) : ""; }
-  const le = $("tabLineN");   // 本文タブ(2026-12-08c)
+  const le = null;   // 本文タブ(2026-12-08c)。12-10bで外したので、行を自動で入れることもしない。戻すなら $("tabLineN")
   if(le){ studyAutoFill("line"); const ln = studyPick("line").list.length; le.textContent = ln ? String(ln) : ""; }
   if(typeof updateTagTab === "function") updateTagTab();
 }
