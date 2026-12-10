@@ -905,7 +905,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-10c";
+const BUILD = "2026-12-11a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -5089,7 +5089,7 @@ function importData(raw, msgEl){
   makeUndo();
   const rootRes = importRoots(data.roots);
   let gAdded = 0, gUpdated = 0, gDeleted = 0;
-  const gOverwritten = [], lReplaced = [];
+  const gOverwritten = [], lReplaced = [], gKeptBody = [];
   if(Array.isArray(data.grammar)){
     data.grammar.forEach(g=>{
       // {"id":…, "delete":true} で§を消せる(2026-11-28。アラビア語の§が「Arabic」という言語名で17件、例文の無い写しとして二重に入っていた)
@@ -5118,6 +5118,12 @@ function importData(raw, msgEl){
       const i = db.grammar.findIndex(x=>(g.id && x.id===g.id)
         || (x.topic===rec.topic && x.lang===rec.lang && x.lesson===rec.lesson
             && (x.type||"grammar")===rec.type));
+      /* Mayが文法カードで直した説明(bodyEdited)は、取り込みで上書きしない(2026-12-11)。
+         Claudeが直した説明を入れ直すときは、送る側で "bodyEdited" を付ける(その値で置き換わる)。戻すならこの if を消す */
+      if(i>=0 && db.grammar[i].bodyEdited && !g.bodyEdited && rec.body !== db.grammar[i].body){
+        rec.body = db.grammar[i].body; rec.bodyEdited = db.grammar[i].bodyEdited; gKeptBody.push(rec.topic + "(" + rec.lang + " L" + rec.lesson + ")");
+      } else if(g.bodyEdited) rec.bodyEdited = Number(g.bodyEdited) || Date.now();
+      else if(i>=0 && db.grammar[i].bodyEdited) rec.bodyEdited = db.grammar[i].bodyEdited;
       if(i>=0){
         gOverwritten.push(gMark(rec) + rec.topic + "(" + rec.lang + " L" + rec.lesson + ")");
         rec.id = db.grammar[i].id; db.grammar[i] = rec; gUpdated++;
@@ -5492,6 +5498,7 @@ function importData(raw, msgEl){
   if(lReplaced.length) warn.push("本文を差し替えた課: " + lReplaced.join("、")
     + " ── 足したいときは各レッスンに \"mode\":\"add\" を付けてください");
   if(gOverwritten.length) warn.push("上書きした文法: " + gOverwritten.join("、"));
+  if(gKeptBody.length) warn.push("Mayさんが直した説明はそのまま残した文法: " + gKeptBody.join("、"));
   msgEl.innerHTML = esc(msg)
     + (warn.length ? '<div style="color:var(--danger); margin-top:8px; line-height:1.7">⚠ '
         + warn.map(esc).join("<br>⚠ ") + '</div>' : '');
@@ -7408,6 +7415,7 @@ function renderGramCard(box, rec, cardKey){
   let html = '<div class="meta">' + esc(g.lang) + (g.lesson != null ? ' · L' + g.lesson : '') + ' · §</div>'
     + '<div class="study-ans">§ ' + esc(g.topic) + '</div>'
     + '<div class="study-gbody" dir="auto">' + esc(g.body || "") + '</div>'
+    + '<div class="study-acts" style="margin-top:6px"><button class="btn soft st-gedit">✎ 説明を直す</button></div>'
     + '<div class="study-gq" style="margin-top:12px">例文(文を押すと原文へ)</div>';
   exs.forEach((x, k)=>{
     html += '<div class="gr-ex">'
@@ -7427,6 +7435,33 @@ function renderGramCard(box, rec, cardKey){
   card.querySelectorAll(".gr-play").forEach(b=>{ b.onclick = ()=>{ const x = exs[Number(b.dataset.k)]; playSpan(x.e.lang, x.e.lesson, x.i, null); }; });
   card.querySelectorAll(".gr-text").forEach(b=>{ b.onclick = ()=>{ const x = exs[Number(b.dataset.k)]; jumpTo(x.e.lang, x.e.lesson, x.e.text); }; });
   card.querySelector(".st-seen").onclick = ()=>studyGradeApply(rec, "good", "§ " + g.topic);
+  /* 説明を直す(2026-12-11、Mayの依頼「7の倍数の課の文法の解説が詰めて書いてあって読みにくい。箇条書きにしたい」)。
+     その場で欄に変わり、保存で g.body を書き換えて bodyEdited(時刻)を付ける。取り込みはこの説明を上書きしない。
+     改行はそのまま出る(white-space:pre-wrap)。戻すなら st-gedit のボタンとこの節を消す */
+  card.querySelector(".st-gedit").onclick = ()=>{
+    const bodyEl = card.querySelector(".study-gbody"), acts = card.querySelector(".st-gedit").parentNode;
+    const ta = document.createElement("textarea");
+    ta.className = "study-gedit"; ta.dir = "auto"; ta.value = g.body || "";
+    ta.style.cssText = "width:100%; box-sizing:border-box; margin-top:8px; font-size:calc(15px * var(--fs,1)); line-height:1.7; padding:8px; border-radius:8px";
+    const fit = ()=>{ ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 4, Math.floor(window.innerHeight * 0.6)) + "px"; };
+    bodyEl.replaceWith(ta);
+    acts.innerHTML = '<button class="btn st-gsave">保存</button><button class="btn soft st-gbul">行の頭に・</button><button class="btn soft st-gcancel">やめる</button>'
+      + '<div style="width:100%; font-size:calc(12px * var(--fs,1)); opacity:.7; margin-top:4px">改行はそのまま出ます。「行の頭に・」は、欄の中で選んだ行(選んでいなければ今いる行)の頭に「・」を付けます。</div>';
+    fit(); ta.addEventListener("input", fit);
+    acts.querySelector(".st-gbul").onclick = ()=>{
+      const v = ta.value, a = v.lastIndexOf("\n", ta.selectionStart - 1) + 1;
+      let b = v.indexOf("\n", Math.max(ta.selectionEnd - (ta.selectionEnd > ta.selectionStart ? 1 : 0), a)); if(b < 0) b = v.length;
+      const seg = v.slice(a, b).split("\n").map(x=>!x.trim() || /^\s*[・•\-]/.test(x) ? x : "・" + x).join("\n");
+      ta.value = v.slice(0, a) + seg + v.slice(b);
+      ta.focus(); ta.setSelectionRange(a, a + seg.length); fit();
+    };
+    acts.querySelector(".st-gcancel").onclick = ()=>renderStudy();
+    acts.querySelector(".st-gsave").onclick = ()=>{
+      const nv = ta.value.replace(/\s+$/, "");
+      if(nv !== (g.body || "")){ g.body = nv; g.bodyEdited = Date.now(); save(); showToast("§ " + g.topic + " の説明を保存しました"); }
+      renderStudy();
+    };
+  };
   card.querySelector(".st-drop").onclick = ()=>{
     if(!confirm("「§ " + g.topic + "」を覚えたいから外しますか?(外した§は自動ではもう入りません。§の小窓の☆でまた入れられます)")) return;
     toggleStudy(rec.lang, rec.lesson, rec.text); studyQueue.shift(); studyShown = 0; renderStudy();
