@@ -905,7 +905,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-11a";
+const BUILD = "2026-12-13a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -1993,7 +1993,7 @@ function bindRootTokens(row, lang){
     sp.onclick = (ev)=>{
       ev.stopPropagation();
       const hits = basesForToken(lang, sp.dataset.t);
-      if(hits.length) openBase(hits[0].b);
+      if(hits.length){ markLessonReturn(); openBase(hits[0].b); }
     };
   });
 }
@@ -2023,7 +2023,7 @@ function openRootPopup(hits, anchorRect){
   setTimeout(()=>{ trJustOpened = false; }, 700);
   trPop.querySelector(".r-close").onclick = hideTrPop;
   trPop.querySelectorAll(".rgo").forEach(b=>{
-    b.onclick = ()=>{ hideTrPop(); openRootDetail(hits[Number(b.dataset.i)].r); };
+    b.onclick = ()=>{ hideTrPop(); markLessonReturn(); openRootDetail(hits[Number(b.dataset.i)].r); };
   });
 }
 
@@ -2537,6 +2537,7 @@ function showTab(t){
   if(t==="tabSettings"){ renderLangs(); renderStoreInfo(); renderFontScale(); syncPaint(); }
   if(t==="tabTag"){ window.scrollTo(0,0); renderTagPage(); }
   if(t!=="tabLesson") tagReturn = null;   // ほかのタブへ移ったら「#タグに戻る」は片付ける
+  lessonReturn = null;   // 基語・語根のページから離れた(2026-12-13a)
   paintTagReturn();
   paintTabGroups(t);
 }
@@ -3046,11 +3047,25 @@ $("wfQ").oninput = ()=>renderWf();
 // 2026-12-09a: 復習(文法・本文・単語/フレーズ)から原文へ飛んだときも同じボタンで戻る(Mayの依頼)。そのときは {study: タブ, y}。
 //   戻ると練習の続き(同じカード・答えを開いた状態)をそのまま出す。戻すなら jumpTo の studyTabNow の行と、下の study の分岐を外す
 let tagReturn = null, tagReturnNext = null;   // {tag, y} か {topic, type, y} か {study, y}
+/* 2026-12-13a: 本文の語を押して基語(尼)・語根(亜)のページへ移ったときも、下に同じ丸いボタンを出して元の課の同じ位置へ戻る(Mayの依頼)。
+   #タグなどへ戻る tagReturn とは別に覚えるので、レッスンへ戻ったあとはそちらのボタンがまた出る。
+   基語一覧へ出ても、別の基語を見ても残り、レッスンなどのタブを開くと消える(showTab)。
+   戻すなら lessonReturn・markLessonReturn と、その呼び出し(bindRootTokens・openRootPopup・showTab・paintTagReturn・下の2つの onclick)を外す */
+let lessonReturn = null;   // {lang, no, y}
+function markLessonReturn(){
+  if($("pageLesson").style.display !== "none") lessonReturn = {lang: currentLang, no: currentNo, y: window.scrollY};
+}
+function lessonReturnOn(){ return !!lessonReturn && ["pageWf", "pageRoots"].some(p=>$(p).style.display !== "none"); }
 const STUDY_TAB_LABEL = {tabGram: "復習の文法", tabLine: "復習の本文", tabStudy: "復習の単語/フレーズ"};
 function studyTabNow(){ return ["tabGram", "tabLine", "tabStudy"].find(t=>$(pages[t]).style.display !== "none") || null; }
 function paintTagReturn(){
   const el = $("tagReturn");
   if(!el) return;
+  if(lessonReturnOn()){
+    el.style.display = "flex";
+    el.querySelector(".tg-go").textContent = "↩ L" + lessonReturn.no + " に戻る";
+    return;
+  }
   const on = !!tagReturn && $("pageLesson").style.display !== "none";
   el.style.display = on ? "flex" : "none";
   if(!on) return;
@@ -3058,6 +3073,13 @@ function paintTagReturn(){
     + (tagReturn.study ? STUDY_TAB_LABEL[tagReturn.study] : tagReturn.topic != null ? (tagReturn.type === "concept" ? "◇ " : "§ ") + tagReturn.topic : "#" + tagReturn.tag) + " に戻る";
 }
 $("tagReturn").querySelector(".tg-go").onclick = ()=>{
+  if(lessonReturnOn()){
+    const r = lessonReturn;
+    currentLang = r.lang; currentNo = r.no;
+    showTab("tabLesson");        // ここで lessonReturn は消える
+    window.scrollTo(0, r.y);
+    return;
+  }
   if(!tagReturn) return;
   const y = tagReturn.y;
   if(tagReturn.study){ const t = tagReturn.study; studyResume = t; showTab(t); window.scrollTo(0, y); return; }
@@ -3065,7 +3087,7 @@ $("tagReturn").querySelector(".tg-go").onclick = ()=>{
   else openTagPage(tagReturn.tag);
   $("mapPanel").scrollTop = y;
 };
-$("tagReturn").querySelector(".tg-x").onclick = ()=>{ tagReturn = null; paintTagReturn(); };
+$("tagReturn").querySelector(".tg-x").onclick = ()=>{ if(lessonReturnOn()) lessonReturn = null; else tagReturn = null; paintTagReturn(); };
 function jumpTo(lang, no, text){
   if(!tagReturnNext){ const st = studyTabNow(); if(st) tagReturnNext = {study: st, y: window.scrollY}; }   // 復習から来た(2026-12-09a)
   tagReturn = tagReturnNext; tagReturnNext = null;   // タグのページから来たときだけ残る
