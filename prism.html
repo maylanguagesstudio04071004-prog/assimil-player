@@ -404,7 +404,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-14b";
+const BUILD = "2026-12-14c";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -2460,12 +2460,13 @@ function btPages(s, bt){
         im.src = u; b.textContent = ""; b.appendChild(im);
       }).catch(()=>{ b.textContent = "写真を読めません"; });
     });
+    atlasInkLoad().then(()=>{ if(atlasInkErr && host.isConnected) host.lastChild.textContent += " ・ Atlasの新しい書き込みを読めませんでした: " + atlasInkErr; });
   }).catch(e=>say("ページの写真を読めませんでした: " + e.message));
 }
 /* ページへの書き込み(2026-12-14、Mayの依頼「Atlas同様に、蛍光ペンと細いペンで書き込みができるように」)。
    色・太さ・線の形は Atlas の pageViewer と同じ。書けるのは Apple Pencil だけで、指は動かす・拡大。
    線は db.pageInk[ファイル名]（写真の幅・高さに対する千分率）。画像は保存しない。Prismの同期と書き出しに入る。
-   **Atlasの線とは別々に持つ**（Atlasのデータには触らない）。同じ写真でも、片方で書いた線はもう片方に出ない。
+   Atlasで書いた線は、重ねて見せるだけ（下の atlasInk。2026-12-14c）。Prismで書いた線はAtlasには出ない。
    戻すなら、pageViewer の canvas と .pv-tools、btPages の paintThumbInk を外す(db.pageInk は残っても害はない) */
 const PAGE_INK_COLOR = {b: "rgba(70, 185, 255, 0.40)", k: "#1b3a8c"};   // b=蛍光ペン(水色) k=細いペン(濃い青)
 const PAGE_PEN_PX = 2.2, PAGE_INK_WIDTH = 22;   // ペンは画面の上の px、蛍光ペンは写真の幅に対する千分率
@@ -2485,11 +2486,67 @@ function drawPageInk(ctx, strokes, W, H){
     ctx.stroke();
   });
 }
+/* ---------- Atlasの書き込みを重ねて見せる(2026-12-14c、Mayの依頼) ----------
+   **読むだけ。Atlasの記録には書かない。** Prismの db にも入れない（同期・書き出しに混ざらないように。控えは IndexedDB の "atlasInk"）。
+   出どころは2つで、savedAt の新しいほうを使う:
+   ①同じ端末のAtlasの棚（IndexedDB assimilAtlas）。ホーム画面に別々に入れたアプリどうしでは見えないので、②も見る
+   ②同期の置き場所の atlas/（約4MB。meta.json を見て、手元より新しいときだけ取りに行く）
+   本のページを開いたときに1回読み、アプリを離れて戻ったら次に開いたときに読み直す。戻すなら atlasInkLoad() の呼び出しを外す */
+let atlasInk = {}, atlasInkAt = -1, atlasInkFresh = false, atlasInkBusy = null, atlasInkErr = "";
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) atlasInkFresh = false; });
+window.addEventListener("pageshow", e=>{ if(e.persisted) atlasInkFresh = false; });
+// 無い棚は作らない(onupgradeneeded で取り消す)。作ってしまうと、あとでAtlasが自分の棚を作れなくなる
+function atlasReadLocal(){
+  return new Promise(res=>{
+    let r;
+    try{ r = indexedDB.open("assimilAtlas"); }catch(e){ return res(null); }
+    r.onupgradeneeded = ()=>{ try{ r.transaction.abort(); }catch(e){} };
+    r.onerror = r.onblocked = ()=>res(null);
+    r.onsuccess = ()=>{
+      const h = r.result;
+      try{
+        const g = h.transaction("db", "readonly").objectStore("db").get("main");
+        g.onsuccess = ()=>{ h.close(); try{ res(typeof g.result === "string" ? JSON.parse(g.result) : null); }catch(e){ res(null); } };
+        g.onerror = ()=>{ h.close(); res(null); };
+      }catch(e){ h.close(); res(null); }
+    };
+  });
+}
+function atlasInkLoad(){
+  if(atlasInkFresh) return Promise.resolve();
+  if(atlasInkBusy) return atlasInkBusy;
+  const take = (at, ink)=>{
+    if(!(at > atlasInkAt)) return false;
+    atlasInkAt = at; atlasInk = (ink && typeof ink === "object") ? ink : {};
+    document.dispatchEvent(new Event("atlasink"));
+    return true;
+  };
+  atlasInkBusy = (async ()=>{
+    atlasInkErr = "";
+    if(atlasInkAt < 0) try{ const c = JSON.parse(await idbGet(ST_DB, "atlasInk")); if(c) take(c.at, c.ink); }catch(e){}
+    const had = atlasInkAt;
+    const a = await atlasReadLocal();
+    if(a) take(Number(a.savedAt) || 0, a.pageInk);
+    if(syncOn()) try{
+      const r = await syncFetchRaw("atlas/meta.json"), meta = JSON.parse(new TextDecoder().decode(r));
+      if((Number(meta.savedAt) || 0) > atlasInkAt){
+        const d = JSON.parse(await syncGunzip(await syncFetchRaw("atlas/data.json.gz"), meta.gz !== false));
+        take(Number(d.savedAt) || Number(meta.savedAt), d.pageInk);
+      }
+    }catch(e){ atlasInkErr = e.message; }
+    if(atlasInkAt !== had) try{ await idbPut(ST_DB, "atlasInk", JSON.stringify({at: atlasInkAt, ink: atlasInk})); }catch(e){}
+    atlasInkFresh = !atlasInkErr;   // 読めなかったときは、次に開いたときにもう一度読む
+  })().finally(()=>{ atlasInkBusy = null; });
+  return atlasInkBusy;
+}
+document.addEventListener("atlasink", ()=>document.querySelectorAll(".bt-pages button[data-file]").forEach(paintThumbInk));
+const atlasInkOf = file => Array.isArray(atlasInk[file]) ? atlasInk[file] : [];
+
 // 一覧の小さい写真にも線を重ねる
 function paintThumbInk(b){
   const old = b.querySelector("canvas"); if(old) old.remove();
-  const strokes = db.pageInk[b.dataset.file];
-  if(!strokes || !strokes.length || !b.clientWidth) return;
+  const strokes = atlasInkOf(b.dataset.file).concat(db.pageInk[b.dataset.file] || []);
+  if(!strokes.length || !b.clientWidth || !b.querySelector("img")) return;
   const cv = document.createElement("canvas"), dpr = window.devicePixelRatio || 1;
   cv.width = Math.round(b.clientWidth * dpr); cv.height = Math.round(b.clientHeight * dpr);
   b.appendChild(cv);
@@ -2502,13 +2559,16 @@ function pageViewer(files, i, caption){
     + (files.length > 1 ? '<button data-a="prev" aria-label="前のページ">‹</button><button data-a="next" aria-label="次のページ">›</button>' : '')
     + '<button data-a="out" aria-label="縮小">−</button><button data-a="in" aria-label="拡大">＋</button><button data-a="close">閉じる</button></div>'
     + '<div class="pv-tools"><button data-t="hl">蛍光</button><button data-t="pen">ペン</button><button data-t="erase">消しゴム</button>'
-    + '<span>Apple Pencil で書けます。指では動かす・拡大</span></div>'
+    + '<span></span></div>'
     + '<div class="pv-scroll"></div>';
   const sc = w.querySelector(".pv-scroll"), btn = a => w.querySelector('[data-a="'+a+'"]');
   w.querySelector(".pv-cap").textContent = caption || "";
   let z = 1, img = null, wrap = null, cv = null, ctx = null, file = "", strokes = [];
   let cur = null, erased = false, lastPen = -1e9, lastTap = null, saveT = null, seen = db;
-  const redraw = ()=>drawPageInk(ctx, strokes, cv.width, cv.height);
+  const redraw = ()=>drawPageInk(ctx, atlasInkOf(file).concat(strokes), cv.width, cv.height);   // Atlasの線は重ねるだけ。消しゴムは strokes にしか効かない
+  const hint = ()=>{ w.querySelector(".pv-tools span").textContent = atlasInkOf(file).length
+    ? "Atlasで書いた線も出ています（消すのはAtlasで）" : "Apple Pencil で書けます。指では動かす・拡大"; };
+  const inkCame = ()=>{ hint(); if(!cur) redraw(); };   // 書いている途中なら、書き終わりの描き直しで出る
   /* 等倍は、ページ全体が画面に収まる幅。拡大しても、見ていた所の中心が動かないようにする */
   const fit = ()=>{
     if(!img || !img.naturalWidth || !wrap.isConnected) return;
@@ -2593,7 +2653,7 @@ function pageViewer(files, i, caption){
   const stylus = e => { if([...(e.touches||[])].some(t=>t.touchType === "stylus")) e.preventDefault(); };
   const show = n => {
     flush();
-    i = n; z = 1; file = files[i]; cur = null; seen = db; strokes = (db.pageInk[file] || []).slice();
+    i = n; z = 1; file = files[i]; cur = null; seen = db; strokes = (db.pageInk[file] || []).slice(); hint();
     sc.innerHTML = '<div class="pv-msg">読み込んでいます…</div>';
     if(btn("prev")){ btn("prev").disabled = i <= 0; btn("next").disabled = i >= files.length - 1; }
     const f = file, im = new Image(); im.alt = ""; img = im;
@@ -2611,7 +2671,7 @@ function pageViewer(files, i, caption){
   };
   const hidden = ()=>{ if(document.hidden) flush(); };
   const close = ()=>{ flush(); w.remove(); window.removeEventListener("resize", fit); document.removeEventListener("keydown", key);
-    document.removeEventListener("visibilitychange", hidden, true); document.body.style.overflow = "";
+    document.removeEventListener("visibilitychange", hidden, true); document.removeEventListener("atlasink", inkCame); document.body.style.overflow = "";
     document.querySelectorAll(".bt-pages button[data-file]").forEach(paintThumbInk); };
   const step = d => { if(files[i+d]) show(i+d); };
   const key = e => { if(e.key === "Escape") close(); else if(e.key === "ArrowLeft") step(-1); else if(e.key === "ArrowRight") step(1); };
@@ -2619,7 +2679,7 @@ function pageViewer(files, i, caption){
     if(a === "close") close(); else if(a === "prev") step(-1); else if(a === "next") step(1);
     else if(a === "in") setZ(z + 1); else if(a === "out") setZ(z - 1); };
   window.addEventListener("resize", fit); document.addEventListener("keydown", key);
-  document.addEventListener("visibilitychange", hidden, true);
+  document.addEventListener("visibilitychange", hidden, true); document.addEventListener("atlasink", inkCame);
   document.body.style.overflow = "hidden";
   document.body.appendChild(w);
   show(i);
