@@ -40,6 +40,25 @@ header a.hlink{color:var(--accent); text-decoration:none; font-size:calc(18px * 
 /* 検索バー(2026-09-26。Mayの依頼で「語」をタブから出して、いつでも検索できる窓にした) */
 #searchBar{background:var(--card); border-bottom:1px solid var(--line); padding:7px 12px}
 #searchBar input{width:100%; box-sizing:border-box}
+/* 検索窓の右に、言語で絞る欄(2026-12-14、Mayの依頼)。絞っている間は色を変えて、絞ったままなのが分かるようにする */
+#searchBar{display:flex; gap:8px}
+#searchBar input{flex:1; min-width:0}
+#searchBar select{width:auto; flex:0 1 auto; max-width:32%; text-overflow:ellipsis}
+#searchBar select.on{border-color:var(--accent); color:var(--accent); background:var(--accent-bg); font-weight:600}
+/* 本の見開きの画面に出すページの写真(2026-12-14、Mayの依頼)。押すと .page-view で拡大(Atlasと同じ作り。書き込みは無い) */
+.bt-pages{display:flex; gap:8px; margin:0 0 4px}
+.bt-pages button{flex:1 1 0; min-width:0; max-width:340px; aspect-ratio:5/7; padding:0; border:1px solid var(--line); border-radius:8px;
+  overflow:hidden; background:var(--card); color:var(--sub); font:inherit; font-size:calc(12px * var(--fs,1)); cursor:zoom-in}
+.bt-pages img{display:block; width:100%; height:100%; object-fit:contain}
+.page-view{position:fixed; inset:0; z-index:130; background:rgba(0,0,0,.92); display:flex; flex-direction:column}
+.page-view .pv-bar{display:flex; align-items:center; gap:6px; padding:calc(10px + env(safe-area-inset-top)) 12px 10px; color:#fff}
+.page-view .pv-cap{flex:1; min-width:0; font-size:calc(13px * var(--fs,1)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.page-view .pv-bar button{font:inherit; font-size:calc(15px * var(--fs,1)); padding:8px 12px; border:0; border-radius:10px;
+  background:rgba(255,255,255,.15); color:#fff; white-space:nowrap; cursor:pointer}
+.page-view .pv-bar button:disabled{opacity:.35}
+.page-view .pv-scroll{flex:1; overflow:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y pinch-zoom}
+.page-view .pv-scroll img{display:block; width:100%; height:auto; margin:0 auto}
+.page-view .pv-msg{color:#ddd; padding:20px; font-size:calc(14px * var(--fs,1))}
 header a.hlink.icon{font-size:calc(21px * var(--fs,1)); padding:4px 12px}   /* 14px→21px(2026-12-01) */
 nav[hidden]{display:none}   /* 観察とテーマを1本にした(2026-12-01)。タブの段ごと隠す */
 nav{display:flex; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:19}
@@ -192,6 +211,7 @@ table.ax td.off{color:var(--line)}
 <!-- 語の検索窓。タブではなく、いつでも打てる窓として上に置く(2026-09-26) -->
 <div id="searchBar">
   <input type="search" id="q" placeholder="語を検索（意味・原語・読み）" oninput="searchFromBar()">
+  <select id="qLang" aria-label="言語で絞る" onchange="setSearchLang(this.value)"><option value="">全言語</option></select>
 </div>
 
 <!-- 観察とテーマを1本にした(2026-12-01。Mayの「分ける意味があまりなくなってきた」)。
@@ -373,7 +393,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-10a";
+const BUILD = "2026-12-14a";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -949,6 +969,7 @@ function showTab(name, keepStack){
   });
   SUBS.forEach(p => $(p).classList.remove("on"));
   window.scrollTo(0,0);
+  renderLangFilter();
   ({Themes:renderThemes, Words:renderWords, Collections:renderCols,
     Settings:renderSettings}[name])();   // Memos:renderMemos は2026-09-21に撤去
 }
@@ -1587,13 +1608,14 @@ function senseCard(s, mode){
     const grp = [s].concat(sameLabel(s.id));
     const terms = [];
     grp.forEach(x => entriesOf(x.id).forEach(e => {
-      if(e.status === "present" && e.term && terms.length < 5) terms.push(e.term);
+      if(e.status === "present" && e.term) terms[e.lang === searchLang ? "unshift" : "push"](e.term);   // 絞っている言語を先頭に(2026-12-14)
     }));
-    preview = terms.join(" ・ ");
+    preview = terms.slice(0,5).join(" ・ ");
     right = labelGroupLangs(s.id).size + "言語（ラベル一致）";
   } else {
     ls = langsOf(s.id);
-    preview = ls.slice(0,4).map(l=>{
+    const pv = ls.includes(searchLang) ? [searchLang].concat(ls.filter(l=>l!==searchLang)) : ls;   // 絞っている言語を先頭に(2026-12-14)
+    preview = pv.slice(0,4).map(l=>{
       const e = entriesOf(s.id,l).filter(x=>x.status==="present")[0];
       return e ? esc(e.term) : "";
     }).filter(Boolean).join(" ・ ") + (ls.length>4 ? " …" : "");
@@ -1667,10 +1689,34 @@ function sectionedList(list){
 }
 /* 検索窓に打ったら語の画面を出す(2026-09-26)。空にしたら、テーマで絞っていないかぎりテーマの画面へ戻る
    （2026-12-01に1本化。それまでは観察へ戻っていた）。 */
+/* 言語で絞る(2026-12-14、Mayの依頼「検索する際に、言語名でも絞れるように」)。
+   選ぶと、その言語の語だけを相手に探す（他の言語の綴り・読みには当てない）。テーマを開いているときは、その言語の語がある意味だけにする。
+   開き直すと「全言語」に戻る（絞ったままなのを忘れて「無い」と思わないように、端末に覚えさせない）。
+   戻すなら #qLang と、renderWords の lg の行を外す */
+let searchLang = "";
+function renderLangFilter(){
+  const el = $("qLang"), have = new Set(db.entries.map(e=>e.lang));
+  const ls = db.langs.filter(l => have.has(l));
+  if(searchLang && !ls.includes(searchLang)) searchLang = "";
+  const h = '<option value="">全言語</option>' + ls.map(l=>'<option value="'+esc(l)+'">'+esc(l)+'</option>').join("");
+  if(el.dataset.h !== h){ el.innerHTML = h; el.dataset.h = h; }
+  el.value = searchLang;
+  el.classList.toggle("on", !!searchLang);
+  $("q").placeholder = searchLang ? searchLang + " の語を検索" : "語を検索（意味・原語・読み）";
+}
+function setSearchLang(l){
+  searchLang = l;
+  renderLangFilter();
+  if(($("q").value||"").trim()) searchFromBar();
+  else if(curTab === "Words" && !subOpen()) renderWords();
+}
+function subOpen(){ return SUBS.some(p => $(p).classList.contains("on")); }
 function searchFromBar(){
   const q = ($("q").value||"").trim();
   if(q){
-    if(curTab !== "Words") showTab("Words", true);
+    /* 語や本の画面を開いたまま打ったときも、結果の画面へ移る(2026-12-14。前は、語の一覧から開いた画面で打つと結果が裏に隠れていた)。
+       開いていた画面の履歴も捨てる（結果から語を開いて戻ると、前の本の画面へ戻っていた） */
+    if(curTab !== "Words" || subOpen()){ subHist = []; showTab("Words", true); }
     else renderWords();
   }else if(curTab === "Words" && !themeFilter){
     showTab("Themes");
@@ -1680,6 +1726,7 @@ function searchFromBar(){
 }
 function renderWords(){
   const q = ($("q").value||"").trim().toLowerCase();
+  const lg = searchLang;
 
   /* 意味が2790件まで増えて、全件を出すと描画が重くなった(2026-09-07にMayの提案で変更)。
      テーマで絞っているか、検索しているときだけ一覧を出す。
@@ -1695,20 +1742,23 @@ function renderWords(){
 
   let list = db.senses.slice();
   if(themeFilter) list = list.filter(s => (s.themeIds||[]).includes(themeFilter));
+  if(lg) list = list.filter(s => entriesOf(s.id, lg).some(e => e.status === "present"));
   if(q) list = list.filter(s => {
     if(s.name.toLowerCase().includes(q)) return true;
-    return entriesOf(s.id).some(e =>
+    return entriesOf(s.id, lg).some(e =>
       (e.term||"").toLowerCase().includes(q) ||
       (e.reading||"").toLowerCase().includes(q) ||
       (e.ja||"").toLowerCase().includes(q));
   });
-  const head = themeFilter
+  let head = themeFilter
     ? '<div class="row" style="margin-bottom:8px"><b class="grow">'
       + esc((theme(themeFilter)||{}).name||"") + '</b>'
       + '<button class="btn" onclick="themeFilter=\'\';renderWords()">テーマを外す</button></div>'
       + (atlasLinkFor((theme(themeFilter)||{}).name) ? '<div style="margin-bottom:8px">'
          + atlasLinkFor((theme(themeFilter)||{}).name) + '</div>' : '')
     : "";
+  if(lg) head += '<div class="row" style="margin-bottom:8px"><span class="sub grow"><b>'+esc(lg)+'</b> の語がある意味だけを出しています</span>'
+    + '<button class="btn" onclick="setSearchLang(\'\')">全言語に戻す</button></div>';
   const bar = colBarHtml();
   const barHtml = bar ? '<div class="row" id="colBar" style="margin-bottom:9px">'+bar+'</div>' : "";
   const byOrder = (a,b)=>{
@@ -2310,8 +2360,9 @@ function renderBt(id){
   if(bt.note) h += '<details style="margin-bottom:8px"><summary class="sub">'
     + 'この資料についての断り書き</summary><div class="sub" style="margin-top:6px">'
     + esc(bt.note) + '</div></details>';
-  /* 元ページ画像のボタンは撤去(2026-09-09)。ページ数は上の見出しに出ている。
-     戻すなら下を復活させる。
+  /* ページの写真を出す(2026-12-14、Mayの依頼「指さし会話帳の各ページのワード一覧に画像を。押すと拡大」)。中身は btPages() が入れる */
+  if(s.kind === "pointbook") h += '<div id="btPages"></div>';
+  /* 下は2026-09-09に撤去した古いボタン（db.images を使う形）。いまは上の btPages() が代わり。
   if(imgs.length) h += '<div style="margin-bottom:10px">' + imgs.map((i,n)=>
       '<button class="btn" style="margin:0 6px 6px 0" onclick="openImage(\''+esc(i.id)+'\')">'
       + (n ? '別の撮影' + (imgs.length>2 ? ' '+n : '') : '元ページを見る')
@@ -2339,6 +2390,102 @@ function renderBt(id){
   }).join("") : '<div class="empty">語がありません。</div>') + '</div>';
   // h += memoBox("bookTheme", id);   // メモ欄は撤去(2026-09-21)
   $("btBody").innerHTML = h;
+  if(s.kind === "pointbook") btPages(s, bt);
+}
+
+/* ---------- 本のページの写真(2026-12-14、Mayの依頼) ----------
+   Atlasの「思い出す」と同じ写真・同じ仕組み。非公開の atlas-sync の pages/index.json が「本の id/見開きの名前」→ ファイル名。
+   一覧には pages/small/、拡大は pages/ の大きいほう。取った写真は Atlas と同じ Cache(atlas-pages-v1)に置くので、
+   Atlasで見たページは通信しないで出る。鍵(同期の設定)が無い端末では、出ない理由を1行で出す。
+   DK・教本には出していない(依頼は指さし会話帳)。出すなら renderBt の kind の条件を広げる */
+let pageIdx = null, pageIdxLoading = null;
+function pageIndex(){
+  if(pageIdx) return Promise.resolve(pageIdx);
+  if(!pageIdxLoading) pageIdxLoading = syncFetchRaw("pages/index.json")
+    .then(b => pageIdx = JSON.parse(new TextDecoder().decode(b)))
+    .finally(()=>{ pageIdxLoading = null; });
+  return pageIdxLoading;
+}
+const pageURLs = new Map();
+async function pageImageURL(path){
+  if(pageURLs.has(path)) return pageURLs.get(path);
+  const key = "https://atlas-pages.invalid/" + path;
+  let blob = null, cache = null;
+  try{ cache = await caches.open("atlas-pages-v1"); const hit = await cache.match(key); if(hit) blob = await hit.blob(); }catch(e){ cache = null; }
+  if(!blob){
+    blob = new Blob([await syncFetchRaw(path)], {type: "image/jpeg"});
+    try{ if(cache) await cache.put(key, new Response(blob, {headers: {"Content-Type": "image/jpeg"}})); }catch(e){}
+  }
+  const url = URL.createObjectURL(blob);
+  pageURLs.set(path, url);
+  return url;
+}
+function btPages(s, bt){
+  const host = $("btPages");
+  const say = t => { if(host.isConnected) host.innerHTML = '<div class="sub" style="margin-bottom:10px">'+esc(t)+'</div>'; };
+  if(!syncOn()){ say("ページの写真は、設定の「端末どうしの同期」を入れた端末で出ます。"); return; }
+  say("ページの写真を読み込んでいます…");
+  pageIndex().then(idx=>{
+    if(!host.isConnected) return;
+    const files = idx[s.id + "/" + bt.name] || [];
+    if(!files.length){ say("この見開きの写真はありません。"); return; }
+    const cap = (s.title||"") + " ・ " + bt.name + (bt.page ? " p." + bt.page : "");
+    host.innerHTML = '<div class="bt-pages"></div><div class="sub" style="margin-bottom:10px">本のページ（押すと拡大）</div>';
+    files.forEach((f, i)=>{
+      const b = document.createElement("button");
+      b.textContent = "写真…";
+      b.setAttribute("aria-label", "ページの写真 " + (i+1) + " を拡大");
+      b.onclick = ()=>pageViewer(files, i, cap);
+      host.firstChild.appendChild(b);
+      pageImageURL("pages/small/" + f).then(u=>{
+        const im = new Image(); im.alt = "";
+        im.onload = ()=>{ b.style.aspectRatio = im.naturalWidth + "/" + im.naturalHeight; };
+        im.src = u; b.textContent = ""; b.appendChild(im);
+      }).catch(()=>{ b.textContent = "写真を読めません"; });
+    });
+  }).catch(e=>say("ページの写真を読めませんでした: " + e.message));
+}
+function pageViewer(files, i, caption){
+  const w = document.createElement("div");
+  w.className = "page-view";
+  w.innerHTML = '<div class="pv-bar"><span class="pv-cap"></span>'
+    + (files.length > 1 ? '<button data-a="prev" aria-label="前のページ">‹</button><button data-a="next" aria-label="次のページ">›</button>' : '')
+    + '<button data-a="out" aria-label="縮小">−</button><button data-a="in" aria-label="拡大">＋</button><button data-a="close">閉じる</button></div>'
+    + '<div class="pv-scroll"></div>';
+  const sc = w.querySelector(".pv-scroll"), btn = a => w.querySelector('[data-a="'+a+'"]');
+  w.querySelector(".pv-cap").textContent = caption || "";
+  let z = 1, img = null;
+  /* 等倍は、ページ全体が画面に収まる幅。拡大しても、見ていた所の中心が動かないようにする */
+  const fit = ()=>{
+    if(!img || !img.naturalWidth) return;
+    const cx = (sc.scrollLeft + sc.clientWidth/2) / Math.max(sc.scrollWidth, 1), cy = (sc.scrollTop + sc.clientHeight/2) / Math.max(sc.scrollHeight, 1);
+    img.style.width = Math.min(sc.clientWidth, sc.clientHeight * img.naturalWidth / img.naturalHeight) * z + "px";
+    img.style.maxWidth = "none";
+    sc.scrollLeft = cx * sc.scrollWidth - sc.clientWidth/2; sc.scrollTop = cy * sc.scrollHeight - sc.clientHeight/2;
+    btn("out").disabled = z <= 1; btn("in").disabled = z >= 4;
+  };
+  const setZ = v => { z = Math.max(1, Math.min(4, v)); fit(); };
+  const show = n => {
+    i = n; z = 1; sc.innerHTML = '<div class="pv-msg">読み込んでいます…</div>';
+    if(btn("prev")){ btn("prev").disabled = i <= 0; btn("next").disabled = i >= files.length - 1; }
+    const f = files[i], im = new Image(); im.alt = ""; img = im;
+    im.onload = ()=>{ if(img !== im) return; if(!im.isConnected){ sc.innerHTML = ""; sc.appendChild(im); } fit(); };
+    im.onclick = ()=>setZ(z >= 2 ? 1 : 2);
+    // 先に小さい写真（端末にある）を出し、大きい写真が届いたら差し替える
+    if(pageURLs.has("pages/small/" + f)) im.src = pageURLs.get("pages/small/" + f);
+    pageImageURL("pages/" + f).then(u=>{ im.src = u; })
+      .catch(e=>{ if(img === im && !im.src) sc.firstChild.textContent = "写真を読めませんでした: " + e.message; });
+  };
+  const close = ()=>{ w.remove(); window.removeEventListener("resize", fit); document.removeEventListener("keydown", key); document.body.style.overflow = ""; };
+  const step = d => { if(files[i+d]) show(i+d); };
+  const key = e => { if(e.key === "Escape") close(); else if(e.key === "ArrowLeft") step(-1); else if(e.key === "ArrowRight") step(1); };
+  w.querySelector(".pv-bar").onclick = e => { const a = e.target.dataset.a;
+    if(a === "close") close(); else if(a === "prev") step(-1); else if(a === "next") step(1);
+    else if(a === "in") setZ(z + 1); else if(a === "out") setZ(z - 1); };
+  window.addEventListener("resize", fit); document.addEventListener("keydown", key);
+  document.body.style.overflow = "hidden";
+  document.body.appendChild(w);
+  show(i);
 }
 
 /* ---------- 画像 ---------- */
