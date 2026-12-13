@@ -50,14 +50,25 @@ header a.hlink{color:var(--accent); text-decoration:none; font-size:calc(18px * 
 .bt-pages button{flex:1 1 0; min-width:0; max-width:340px; aspect-ratio:5/7; padding:0; border:1px solid var(--line); border-radius:8px;
   overflow:hidden; background:var(--card); color:var(--sub); font:inherit; font-size:calc(12px * var(--fs,1)); cursor:zoom-in}
 .bt-pages img{display:block; width:100%; height:100%; object-fit:contain}
+.bt-pages button:only-child{max-width:480px}   /* DKは1枚だけなので大きめに(2026-12-14) */
+.bt-pages button{position:relative}
+.bt-pages canvas{position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none}
 .page-view{position:fixed; inset:0; z-index:130; background:rgba(0,0,0,.92); display:flex; flex-direction:column}
 .page-view .pv-bar{display:flex; align-items:center; gap:6px; padding:calc(10px + env(safe-area-inset-top)) 12px 10px; color:#fff}
 .page-view .pv-cap{flex:1; min-width:0; font-size:calc(13px * var(--fs,1)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.page-view .pv-bar button{font:inherit; font-size:calc(15px * var(--fs,1)); padding:8px 12px; border:0; border-radius:10px;
+.page-view .pv-bar button,.page-view .pv-tools button{font:inherit; font-size:calc(15px * var(--fs,1)); padding:8px 12px; border:0; border-radius:10px;
   background:rgba(255,255,255,.15); color:#fff; white-space:nowrap; cursor:pointer}
 .page-view .pv-bar button:disabled{opacity:.35}
 .page-view .pv-scroll{flex:1; overflow:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y pinch-zoom}
-.page-view .pv-scroll img{display:block; width:100%; height:auto; margin:0 auto}
+.page-view .pv-wrap{position:relative; margin:0 auto}
+.page-view .pv-wrap img{display:block; width:100%; height:auto}
+/* 書き込み(2026-12-14、Mayの依頼「Atlas同様に、蛍光ペンと細いペンで」)。道具の段は iPad か、ペンが触れたときだけ出す */
+.page-view .pv-wrap canvas{position:absolute; left:0; top:0; width:100%; height:100%; touch-action:pan-x pan-y pinch-zoom;
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+.page-view .pv-tools{display:none; align-items:center; gap:6px; padding:0 12px 10px}
+.page-view.pen .pv-tools{display:flex}
+.page-view .pv-tools button.on{background:#fff; color:#1b3a8c; font-weight:700}
+.page-view .pv-tools span{color:#ccc; font-size:calc(12px * var(--fs,1)); min-width:0}
 .page-view .pv-msg{color:#ddd; padding:20px; font-size:calc(14px * var(--fs,1))}
 header a.hlink.icon{font-size:calc(21px * var(--fs,1)); padding:4px 12px}   /* 14px→21px(2026-12-01) */
 nav[hidden]{display:none}   /* 観察とテーマを1本にした(2026-12-01)。タブの段ごと隠す */
@@ -393,7 +404,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-14a";
+const BUILD = "2026-12-14b";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -490,7 +501,9 @@ function emptyDb(){
           senses:[], entries:[], memos:[], images:[], collections:[], activeCol:"",
           /* ズレの候補に付けた印(2026-09-19)。候補は毎回データから計算するので、印だけを持つ。
              star: {候補キー:true}  hide: {候補キー:true}（消したもの。戻せる） */
-          riftMarks:{star:{}, hide:{}}};
+          riftMarks:{star:{}, hide:{}},
+          /* 本のページの写真への書き込み(2026-12-14)。{写真のファイル名: [{c, w, p:[[x,y],…]}, …]}。形は Atlas の db.pageInk と同じ */
+          pageInk:{}};
 }
 let db = emptyDb();
 
@@ -766,7 +779,7 @@ function syncAsk(meta){
 }
 /* 減りすぎの見張り(2026-11-21、Atlasと同じ)。送る前・受け取る前に件数を比べ、目立って減るときは聞く。meta に counts を入れる。
    戻すなら syncRun と syncTake の syncShrink の呼び出しを外す */
-const SYNC_COUNT_KEYS = [["entries","語"],["senses","意味"],["memos","メモ"],["bookThemes","本のテーマ"],["themes","テーマ"],["sources","本"]];
+const SYNC_COUNT_KEYS = [["entries","語"],["senses","意味"],["memos","メモ"],["bookThemes","本のテーマ"],["themes","テーマ"],["sources","本"],["pageInk","書き込みのあるページ"]];
 function syncCounts(d){
   const o = {};
   for(const [k] of SYNC_COUNT_KEYS){ const v = d && d[k]; o[k] = Array.isArray(v) ? v.length : (v && typeof v === "object") ? Object.keys(v).length : 0; }
@@ -2361,7 +2374,8 @@ function renderBt(id){
     + 'この資料についての断り書き</summary><div class="sub" style="margin-top:6px">'
     + esc(bt.note) + '</div></details>';
   /* ページの写真を出す(2026-12-14、Mayの依頼「指さし会話帳の各ページのワード一覧に画像を。押すと拡大」)。中身は btPages() が入れる */
-  if(s.kind === "pointbook") h += '<div id="btPages"></div>';
+  const hasPages = s.kind === "pointbook" || s.kind === "visual_dictionary";   // DKも(2026-12-14、Mayの依頼)。教本は写真が無い
+  if(hasPages) h += '<div id="btPages"></div>';
   /* 下は2026-09-09に撤去した古いボタン（db.images を使う形）。いまは上の btPages() が代わり。
   if(imgs.length) h += '<div style="margin-bottom:10px">' + imgs.map((i,n)=>
       '<button class="btn" style="margin:0 6px 6px 0" onclick="openImage(\''+esc(i.id)+'\')">'
@@ -2390,14 +2404,14 @@ function renderBt(id){
   }).join("") : '<div class="empty">語がありません。</div>') + '</div>';
   // h += memoBox("bookTheme", id);   // メモ欄は撤去(2026-09-21)
   $("btBody").innerHTML = h;
-  if(s.kind === "pointbook") btPages(s, bt);
+  if(hasPages) btPages(s, bt);
 }
 
 /* ---------- 本のページの写真(2026-12-14、Mayの依頼) ----------
    Atlasの「思い出す」と同じ写真・同じ仕組み。非公開の atlas-sync の pages/index.json が「本の id/見開きの名前」→ ファイル名。
    一覧には pages/small/、拡大は pages/ の大きいほう。取った写真は Atlas と同じ Cache(atlas-pages-v1)に置くので、
    Atlasで見たページは通信しないで出る。鍵(同期の設定)が無い端末では、出ない理由を1行で出す。
-   DK・教本には出していない(依頼は指さし会話帳)。出すなら renderBt の kind の条件を広げる */
+   指さし会話帳とDKに出す(DKは2026-12-14に足した)。教本(textbook)は写真が置き場所に無い */
 let pageIdx = null, pageIdxLoading = null;
 function pageIndex(){
   if(pageIdx) return Promise.resolve(pageIdx);
@@ -2427,7 +2441,9 @@ function btPages(s, bt){
   say("ページの写真を読み込んでいます…");
   pageIndex().then(idx=>{
     if(!host.isConnected) return;
-    const files = idx[s.id + "/" + bt.name] || [];
+    /* DKのアラビア語版は、索引の名前がPrismの見開きの名前と違う。語ごとの "@<srcId>" から写真をたどる(2026-12-14) */
+    const files = idx[s.id + "/" + bt.name]
+      || [...new Set(db.entries.filter(e=>e.bookThemeId === bt.id).flatMap(e=>idx["@" + e.srcId] || []))].sort();
     if(!files.length){ say("この見開きの写真はありません。"); return; }
     const cap = (s.title||"") + " ・ " + bt.name + (bt.page ? " p." + bt.page : "");
     host.innerHTML = '<div class="bt-pages"></div><div class="sub" style="margin-bottom:10px">本のページ（押すと拡大）</div>';
@@ -2439,50 +2455,171 @@ function btPages(s, bt){
       host.firstChild.appendChild(b);
       pageImageURL("pages/small/" + f).then(u=>{
         const im = new Image(); im.alt = "";
-        im.onload = ()=>{ b.style.aspectRatio = im.naturalWidth + "/" + im.naturalHeight; };
+        im.onload = ()=>{ b.style.aspectRatio = im.naturalWidth + "/" + im.naturalHeight; paintThumbInk(b); };
+        b.dataset.file = f;
         im.src = u; b.textContent = ""; b.appendChild(im);
       }).catch(()=>{ b.textContent = "写真を読めません"; });
     });
   }).catch(e=>say("ページの写真を読めませんでした: " + e.message));
 }
+/* ページへの書き込み(2026-12-14、Mayの依頼「Atlas同様に、蛍光ペンと細いペンで書き込みができるように」)。
+   色・太さ・線の形は Atlas の pageViewer と同じ。書けるのは Apple Pencil だけで、指は動かす・拡大。
+   線は db.pageInk[ファイル名]（写真の幅・高さに対する千分率）。画像は保存しない。Prismの同期と書き出しに入る。
+   **Atlasの線とは別々に持つ**（Atlasのデータには触らない）。同じ写真でも、片方で書いた線はもう片方に出ない。
+   戻すなら、pageViewer の canvas と .pv-tools、btPages の paintThumbInk を外す(db.pageInk は残っても害はない) */
+const PAGE_INK_COLOR = {b: "rgba(70, 185, 255, 0.40)", k: "#1b3a8c"};   // b=蛍光ペン(水色) k=細いペン(濃い青)
+const PAGE_PEN_PX = 2.2, PAGE_INK_WIDTH = 22;   // ペンは画面の上の px、蛍光ペンは写真の幅に対する千分率
+function drawPageInk(ctx, strokes, W, H){
+  ctx.clearRect(0, 0, W, H);
+  // 蛍光ペンを先に、ペンをあとに（塗った所に書いても字が沈まない）
+  strokes.filter(st=>st.c !== "k").concat(strokes.filter(st=>st.c === "k")).forEach(st=>{
+    const p = st.p || [];
+    if(!p.length) return;
+    ctx.strokeStyle = ctx.fillStyle = PAGE_INK_COLOR[st.c] || PAGE_INK_COLOR.b;
+    ctx.lineWidth = (st.w || PAGE_INK_WIDTH) / 1000 * W;
+    ctx.lineCap = ctx.lineJoin = "round";
+    ctx.beginPath();
+    if(p.length === 1){ ctx.arc(p[0][0] / 1000 * W, p[0][1] / 1000 * H, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fill(); return; }
+    ctx.moveTo(p[0][0] / 1000 * W, p[0][1] / 1000 * H);
+    for(let n = 1; n < p.length; n++) ctx.lineTo(p[n][0] / 1000 * W, p[n][1] / 1000 * H);
+    ctx.stroke();
+  });
+}
+// 一覧の小さい写真にも線を重ねる
+function paintThumbInk(b){
+  const old = b.querySelector("canvas"); if(old) old.remove();
+  const strokes = db.pageInk[b.dataset.file];
+  if(!strokes || !strokes.length || !b.clientWidth) return;
+  const cv = document.createElement("canvas"), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(b.clientWidth * dpr); cv.height = Math.round(b.clientHeight * dpr);
+  b.appendChild(cv);
+  drawPageInk(cv.getContext("2d"), strokes, cv.width, cv.height);
+}
 function pageViewer(files, i, caption){
   const w = document.createElement("div");
-  w.className = "page-view";
+  w.className = "page-view" + (syncGuessDevice() === "iPad" ? " pen" : "");
   w.innerHTML = '<div class="pv-bar"><span class="pv-cap"></span>'
     + (files.length > 1 ? '<button data-a="prev" aria-label="前のページ">‹</button><button data-a="next" aria-label="次のページ">›</button>' : '')
     + '<button data-a="out" aria-label="縮小">−</button><button data-a="in" aria-label="拡大">＋</button><button data-a="close">閉じる</button></div>'
+    + '<div class="pv-tools"><button data-t="hl">蛍光</button><button data-t="pen">ペン</button><button data-t="erase">消しゴム</button>'
+    + '<span>Apple Pencil で書けます。指では動かす・拡大</span></div>'
     + '<div class="pv-scroll"></div>';
   const sc = w.querySelector(".pv-scroll"), btn = a => w.querySelector('[data-a="'+a+'"]');
   w.querySelector(".pv-cap").textContent = caption || "";
-  let z = 1, img = null;
+  let z = 1, img = null, wrap = null, cv = null, ctx = null, file = "", strokes = [];
+  let cur = null, erased = false, lastPen = -1e9, lastTap = null, saveT = null, seen = db;
+  const redraw = ()=>drawPageInk(ctx, strokes, cv.width, cv.height);
   /* 等倍は、ページ全体が画面に収まる幅。拡大しても、見ていた所の中心が動かないようにする */
   const fit = ()=>{
-    if(!img || !img.naturalWidth) return;
+    if(!img || !img.naturalWidth || !wrap.isConnected) return;
     const cx = (sc.scrollLeft + sc.clientWidth/2) / Math.max(sc.scrollWidth, 1), cy = (sc.scrollTop + sc.clientHeight/2) / Math.max(sc.scrollHeight, 1);
-    img.style.width = Math.min(sc.clientWidth, sc.clientHeight * img.naturalWidth / img.naturalHeight) * z + "px";
-    img.style.maxWidth = "none";
+    wrap.style.width = Math.min(sc.clientWidth, sc.clientHeight * img.naturalWidth / img.naturalHeight) * z + "px";
     sc.scrollLeft = cx * sc.scrollWidth - sc.clientWidth/2; sc.scrollTop = cy * sc.scrollHeight - sc.clientHeight/2;
     btn("out").disabled = z <= 1; btn("in").disabled = z >= 4;
+    // 描く面は約600万画素まで（拡大するとiPadで描けなくなるため。Atlasと同じ上限）
+    const cw = wrap.clientWidth, ch = wrap.clientHeight, k = Math.min(window.devicePixelRatio || 1, Math.sqrt(6e6 / (cw * ch)));
+    cv.width = Math.max(1, Math.round(cw * k)); cv.height = Math.max(1, Math.round(ch * k)); redraw();
   };
   const setZ = v => { z = Math.max(1, Math.min(4, v)); fit(); };
+  /* 保存は、手が止まって0.8秒たってから（Prismの記録は大きく、1画ごとに保存すると字を書くのが引っかかる）。
+     閉じる・ページを移る・アプリを離れるときは、待たずに保存する */
+  const flush = ()=>{ if(saveT === null) return; clearTimeout(saveT); saveT = null; save(); };
+  const later = ()=>{ clearTimeout(saveT); saveT = setTimeout(()=>{ if(cur) later(); else flush(); }, 800); };
+  const store = ()=>{ if(strokes.length) db.pageInk[file] = strokes.slice(); else delete db.pageInk[file]; later(); };
+  let tool = "hl";
+  try{ const t = localStorage.getItem(KEY + ".pageTool"); if(["hl","pen","erase"].includes(t)) tool = t; }catch(e){}
+  const paintTool = ()=>w.querySelectorAll("[data-t]").forEach(b=>b.classList.toggle("on", b.dataset.t === tool));
+  w.querySelector(".pv-tools").onclick = e => { const t = e.target.dataset.t; if(t){ tool = t; lsSet(KEY + ".pageTool", t); paintTool(); } };
+  paintTool();
+  const pt = (e, fine)=>{ const r = cv.getBoundingClientRect(), q = fine ? 10 : 1;
+    return [Math.round((e.clientX - r.left) / r.width * 1000 * q) / q, Math.round((e.clientY - r.top) / r.height * 1000 * q) / q]; };
+  const eraseAt = a => {
+    /* 千分率は縦と横で1の長さが違うので、縦を写真の縦横比でそろえて距離を測る */
+    const R0 = cv.height / cv.width, d = (x, y)=>Math.hypot(x, y * R0);
+    const near = st => {
+      const p = st.p || [], R = (st.w || PAGE_INK_WIDTH) / 2 + (st.c === "k" ? 6 : 12);
+      if(p.length === 1) return d(p[0][0] - a[0], p[0][1] - a[1]) <= R;
+      for(let n = 1; n < p.length; n++){
+        const P = p[n-1], dx = p[n][0] - P[0], dy = (p[n][1] - P[1]) * R0, ax = a[0] - P[0], ay = (a[1] - P[1]) * R0, L = dx*dx + dy*dy;
+        const t = L ? Math.max(0, Math.min(1, (ax*dx + ay*dy) / L)) : 0;
+        if(Math.hypot(t*dx - ax, t*dy - ay) <= R) return true;
+      }
+      return false;
+    };
+    const n = strokes.length;
+    strokes = strokes.filter(st => !near(st));
+    if(strokes.length !== n){ erased = true; redraw(); }
+  };
+  const seg = (st, a, b)=>{   // ペンは1区間ずつ描き足す（全部描き直すと遅れる）
+    const W = cv.width, H = cv.height;
+    ctx.strokeStyle = PAGE_INK_COLOR.k; ctx.lineWidth = st.w / 1000 * W; ctx.lineCap = ctx.lineJoin = "round";
+    ctx.beginPath(); ctx.moveTo(a[0] / 1000 * W, a[1] / 1000 * H); ctx.lineTo(b[0] / 1000 * W, b[1] / 1000 * H); ctx.stroke(); };
+  const down = e => {
+    if(e.pointerType !== "pen" || cur) return;
+    e.preventDefault(); lastPen = performance.now();
+    if(!w.classList.contains("pen")){ w.classList.add("pen"); fit(); }   // 道具の段が出て写真の場所が動くので、先に合わせる
+    if(seen !== db){ seen = db; strokes = (db.pageInk[file] || []).slice(); redraw(); }   // 開いている間に同期で入れ替わったら、届いた線の上に書く
+    try{ cv.setPointerCapture(e.pointerId); }catch(err){}
+    const pen = tool === "pen", a = pt(e, pen);
+    if(tool === "erase"){ cur = {id: e.pointerId, erase: true}; erased = false; eraseAt(a); return; }
+    cur = {id: e.pointerId, pen, st: pen ? {c: "k", w: Math.round(PAGE_PEN_PX / cv.getBoundingClientRect().width * 1e5) / 100, p: [a]} : {c: "b", w: PAGE_INK_WIDTH, p: [a]}};
+    strokes.push(cur.st);
+    if(pen) seg(cur.st, a, a); else redraw();
+  };
+  const move = e => {
+    if(!cur || e.pointerId !== cur.id) return;
+    e.preventDefault(); lastPen = performance.now();
+    let evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if(!evs || !evs.length) evs = [e];
+    if(cur.erase){ evs.forEach(ev=>eraseAt(pt(ev))); return; }
+    const p = cur.st.p, step = cur.pen ? 1000 / cv.getBoundingClientRect().width : 3;   // 細かすぎる点は足さない（記録を小さく）
+    evs.forEach(ev=>{ const b = pt(ev, cur.pen), a = p[p.length-1];
+      if(Math.abs(b[0]-a[0]) + Math.abs(b[1]-a[1]) >= step){ if(cur.pen) seg(cur.st, a, b); p.push(b); } });
+    if(!cur.pen) redraw();
+  };
+  const up = e => {
+    if(!cur || e.pointerId !== cur.id) return;
+    const was = cur; cur = null; lastPen = performance.now();
+    if(was.erase){ if(erased) store(); } else { if(was.pen) redraw(); store(); }
+  };
+  /* 指で2回続けて押すと拡大・もとに戻す。書いている手のひらで拡大しないよう、1回押しでは動かさず、ペンの直後も受けない */
+  const tap = e => {
+    const t = performance.now();
+    if(t - lastPen < 1000) return;
+    if(lastTap && t - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40){ lastTap = null; setZ(z >= 2 ? 1 : 2); }
+    else lastTap = {t, x: e.clientX, y: e.clientY};
+  };
+  // Safari はペンでも画面を動かしてしまうので touchstart で止める（指はそのまま）
+  const stylus = e => { if([...(e.touches||[])].some(t=>t.touchType === "stylus")) e.preventDefault(); };
   const show = n => {
-    i = n; z = 1; sc.innerHTML = '<div class="pv-msg">読み込んでいます…</div>';
+    flush();
+    i = n; z = 1; file = files[i]; cur = null; seen = db; strokes = (db.pageInk[file] || []).slice();
+    sc.innerHTML = '<div class="pv-msg">読み込んでいます…</div>';
     if(btn("prev")){ btn("prev").disabled = i <= 0; btn("next").disabled = i >= files.length - 1; }
-    const f = files[i], im = new Image(); im.alt = ""; img = im;
-    im.onload = ()=>{ if(img !== im) return; if(!im.isConnected){ sc.innerHTML = ""; sc.appendChild(im); } fit(); };
-    im.onclick = ()=>setZ(z >= 2 ? 1 : 2);
+    const f = file, im = new Image(); im.alt = ""; img = im;
+    wrap = document.createElement("div"); wrap.className = "pv-wrap";
+    cv = document.createElement("canvas"); ctx = cv.getContext("2d"); wrap.append(im, cv);
+    const wr = wrap;
+    cv.addEventListener("pointerdown", down); cv.addEventListener("pointermove", move);
+    cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up); cv.addEventListener("click", tap);
+    cv.addEventListener("touchstart", stylus, {passive:false}); cv.addEventListener("touchmove", stylus, {passive:false});
+    im.onload = ()=>{ if(img !== im) return; if(!wr.isConnected){ sc.innerHTML = ""; sc.appendChild(wr); } if(!cur) fit(); };
     // 先に小さい写真（端末にある）を出し、大きい写真が届いたら差し替える
     if(pageURLs.has("pages/small/" + f)) im.src = pageURLs.get("pages/small/" + f);
     pageImageURL("pages/" + f).then(u=>{ im.src = u; })
       .catch(e=>{ if(img === im && !im.src) sc.firstChild.textContent = "写真を読めませんでした: " + e.message; });
   };
-  const close = ()=>{ w.remove(); window.removeEventListener("resize", fit); document.removeEventListener("keydown", key); document.body.style.overflow = ""; };
+  const hidden = ()=>{ if(document.hidden) flush(); };
+  const close = ()=>{ flush(); w.remove(); window.removeEventListener("resize", fit); document.removeEventListener("keydown", key);
+    document.removeEventListener("visibilitychange", hidden, true); document.body.style.overflow = "";
+    document.querySelectorAll(".bt-pages button[data-file]").forEach(paintThumbInk); };
   const step = d => { if(files[i+d]) show(i+d); };
   const key = e => { if(e.key === "Escape") close(); else if(e.key === "ArrowLeft") step(-1); else if(e.key === "ArrowRight") step(1); };
   w.querySelector(".pv-bar").onclick = e => { const a = e.target.dataset.a;
     if(a === "close") close(); else if(a === "prev") step(-1); else if(a === "next") step(1);
     else if(a === "in") setZ(z + 1); else if(a === "out") setZ(z - 1); };
   window.addEventListener("resize", fit); document.addEventListener("keydown", key);
+  document.addEventListener("visibilitychange", hidden, true);
   document.body.style.overflow = "hidden";
   document.body.appendChild(w);
   show(i);
@@ -3040,7 +3177,9 @@ async function doUndo(){
     const t = await idbGet(ST_DB,"undo");
     if(typeof t !== "string"){ m.className="msg err"; m.textContent="戻せる取り込みがありません。"; return; }
     if(!confirm("直前の取り込みを取り消します。よろしいですか。")) return;
+    const ink = db.pageInk || {};
     db = normalizeDb(JSON.parse(t));
+    db.pageInk = Object.assign({}, db.pageInk, ink);   // 取り込んだあとにページへ書いた線は、戻しても消さない(2026-12-14)
     labelIndex = null; entryIndex = null; termIndex = null; axisIndex = null; soundIndex = null;
     await idbDel(ST_DB,"undo");
     save(); showTab("Settings");
