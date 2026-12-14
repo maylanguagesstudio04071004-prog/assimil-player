@@ -407,7 +407,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-14h";
+const BUILD = "2026-12-14i";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -3501,11 +3501,13 @@ function importData(text){
      語は見開きにぶら下がっているので、見開きを消せばその語も消える。
      **名指しした見開きだけ。** メモ・観察・テーマは消さない（空になった意味は下の emptied で片付く）。 */
   const btRemove = [];
+  const moves = [];          // 2つに割れていた比較キーをまとめたもの [古いキー, 新しいキー](2026-12-14i。季節)
 
   blocks.forEach((b, bi)=>{
     const where = "ブロック" + (bi+1);
 
     (b.langs||[]).forEach(upsertLang);
+    Object.entries(b.moveSenses||{}).forEach(x => moves.push(x));
     if(Array.isArray(b.topics)) db.topics = b.topics;   // 話題の表は丸ごと入れ替える(2026-12-14g)
 
     (b.themes||[]).forEach(t=>{
@@ -3735,6 +3737,17 @@ function importData(text){
      「知る」を分けたとき、個別項目だった wissen・bilmek が比較軸へ上がって起きた。
      片付けるのは、この取り込みで語を差し替えた意味のうち、語が1つも残らず、メモも観察も指していないものだけ。
      指しているものは残す（黙って消さない。観察の中で「見つかりません」にもならない）。 */
+  /* まとめた比較キー: 古い意味に付いていたメモ・観察・⭐/✕を新しい意味へ移す(2026-12-14i)。
+     移さないと、下の片付けで「メモが指している」として空の古いカードが残り、メモも見えない所に取り残される。 */
+  moves.forEach(([from, to])=>{
+    const a = sid(from), z = sid(to);
+    if(a === z || !byId(db.senses, z) || db.entries.some(e => e.senseId === a)) return;
+    db.memos.forEach(m => { if(m.tType==="sense" && m.tId===a) m.tId = z; });
+    db.collections.forEach(col => { if((col.items||[]).includes(a)) col.items = [...new Set(col.items.map(x => x===a ? z : x))]; });
+    ["star","hide"].forEach(w => { const mk = riftMarks()[w];
+      Object.keys(mk).forEach(k => { if(k.slice(2) === a){ if(!(k.slice(0,2)+z in mk)) mk[k.slice(0,2)+z] = mk[k]; delete mk[k]; } }); });
+    if(byId(db.senses, a)) emptied.add(a);
+  });
   const inUse = id => db.memos.some(m => m.tType==="sense" && m.tId===id)
                    || db.collections.some(col => (col.items||[]).includes(id));
   emptied.forEach(id => {
