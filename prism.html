@@ -156,6 +156,9 @@ details.sect{border:0; background:none; padding:0; margin:0 0 4px}
 details.sect > summary.ghead{margin:10px 2px 0; padding:10px 2px; font-size:calc(14px * var(--fs,1));
   color:var(--ink); cursor:pointer}
 details.sect[open] > summary.ghead{color:var(--accent)}
+.topicgroup{margin:18px 2px 0; font-size:calc(12px * var(--fs,1)); color:var(--sub); letter-spacing:.06em}
+.topicgroup + details.sect > summary.ghead{margin-top:2px}
+.topicbody{margin:8px 0 4px}
 hr{border:0; border-top:1px solid var(--line); margin:16px 0}
 /* コレクション(2026-09-12)。既存のカード・余白・文字サイズをそのまま使う */
 .colitem{display:flex; gap:8px; align-items:center; padding:9px 2px; border-top:1px solid var(--line)}
@@ -404,7 +407,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-14f";
+const BUILD = "2026-12-14g";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -446,20 +449,32 @@ const THEME_GROUPS = [
      韓国の文化・社会 は韓国語版の追加分(2026-11-30。p.70–71)。儒教・四柱占い・両班・太極旗・
      アリラン・パンソリ・軍隊など。激動の中国と同じ「その本だけの話題」の見開き */
   {name:"身のまわり", note:"", themes:["色・買い物","街歩き/散歩","食事","飲物・果物","家の中","トラブル","余暇","生き物"]},
-  {name:"人と話す",   note:"", themes:["あいさつ","自己紹介","呼びかけ","人間関係","激動の中国","韓国の文化・社会","ことわざ"]},   // ことわざ=泰 p.82–83（Atlasの◇と同名）。言い回しのタブから移した(2026-12-14f、Mayの依頼)
+  {name:"人と話す",   note:"", themes:["あいさつ","自己紹介","呼びかけ","人間関係","激動の中国","韓国の文化・社会","ことわざ","Useful Phrases"]},   // ことわざ=泰 p.82–83（Atlasの◇と同名）。言い回しのタブから移した(2026-12-14f、Mayの依頼)
   /* 丁寧さ はタイ語の「です・ます」(ครับ/ค่ะ)から。**Atlasの◇「丁寧さ」と同じ名前なので相互リンクが出る**
      仏西伊の比較カード は教本の比較カード9枚(2026-12-01)。名詞の性・冠詞・形容詞の位置・活用など文法の比較 */
-  {name:"語のはたらき", note:"", themes:["形容詞","動詞・疑問詞","丁寧さ","仏西伊の比較カード"]},
+  {name:"語のはたらき", note:"", themes:["形容詞","動詞・疑問詞","助詞・位置・反対語","丁寧さ","仏西伊の比較カード"]},
   /* DKの巻末（Useful Phrases）。場面ごとの言い回しで、他のテーマとは粒が違う(2026-09-13) */
   {name:"まとまった言い回し",
-   note:"DKの巻末にある、場面ごとの言い方。紙面の欄（あいさつ・案内表示・道案内…）は各語に出る。",
-   themes:["Useful Phrases","助詞・位置・反対語","重要フレーズ"]}   /* 重要フレーズ=尼 p.8–9 */
+   /* 2026-12-14g Mayの依頼で分解した。Useful Phrases は「人と話す」、助詞・位置・反対語 は「語のはたらき」へ。
+      重要フレーズ（尼 p.8–9）はほかのテーマの語とほぼ同じなのでなくした（語はほかのテーマへ）。
+      新しい同梱データを取り込むまでのあいだだけ、ここに残る。空になるとタブごと消える */
+   note:"設定の「同梱データを読み込む」で新しいデータを入れると、ここの語はほかのテーマに移ります。",
+   themes:["重要フレーズ"]}
 ];
 /* なくしたテーマ(2026-12-14f、Mayの依頼「中身がないので削除」)。性格の語は形容詞に入っていて、0語のまま残っていた。
    同梱データの themeNotes（西の本には性格のページが無い、という注）が取り込みのたびに作り直すので、ここで外す。
    **語・本の見開き・メモのどれかが付いていたら消さない。** この関数は save() しない（次に何かを保存したときに一緒に消える） */
-const RETIRED_THEMES = ["ひとの性格"];
+const RETIRED_THEMES = ["ひとの性格","重要フレーズ"];
 function dropRetiredThemes(){
+  /* 重要フレーズ: 全部の語がほかのテーマにも入っていれば（＝新しい同梱データを取り込んだあとなら）印を外す(2026-12-14g) */
+  const ph = db.themes.find(t => t.name === "重要フレーズ");
+  if(ph){
+    const ss = db.senses.filter(s => (s.themeIds||[]).includes(ph.id));
+    if(ss.every(s => s.themeIds.length > 1)){
+      ss.forEach(s => { s.themeIds = s.themeIds.filter(i => i !== ph.id); });
+      db.bookThemes.forEach(b => { if((b.themeIds||[]).includes(ph.id)) b.themeIds = b.themeIds.filter(i => i !== ph.id); });
+    }
+  }
   const gone = db.themes.filter(t => RETIRED_THEMES.includes(t.name)
     && !db.senses.some(s => (s.themeIds||[]).includes(t.id))
     && !db.bookThemes.some(b => (b.themeIds||[]).includes(t.id))
@@ -514,7 +529,9 @@ function emptyDb(){
              star: {候補キー:true}  hide: {候補キー:true}（消したもの。戻せる） */
           riftMarks:{star:{}, hide:{}},
           /* 本のページの写真への書き込み(2026-12-14)。{写真のファイル名: [{c, w, p:[[x,y],…]}, …]}。形は Atlas の db.pageInk と同じ */
-          pageInk:{}};
+          pageInk:{},
+          /* 話題の表(2026-12-14g)。[{name:群, topics:[{name, labels:[日本語の見出し…]}]}]。同梱データの {"topics":…} で丸ごと入れ替わる */
+          topics:[]};
 }
 let db = emptyDb();
 
@@ -1678,7 +1695,8 @@ function renderThemes(){
       + (g.note ? '<div class="sub" style="margin:'+(tab === "book" ? "-4px 2px 7px" : "0 2px 8px")+'">'+esc(g.note)+'</div>' : '')
       + ts.map(themeCard).join("");
   });
-  if(parts.book)
+  if(parts.book && (db.topics||[]).length) parts.book = topicViewHtml(parts.book);
+  else if(parts.book)
     parts.book = '<div class="sub" style="margin:0 2px 8px">'
       + '<b>元の本の編集者が決めた分類</b>。Prismの構造ではなく、語がどこに載っていたかという出典の情報。'
       + '同じ語が複数のテーマに入ることもある。</div>' + parts.book;
@@ -1693,7 +1711,7 @@ function renderThemes(){
      見出しはタブの名前が兼ねるので、riftEntryHtml() の見出しは使わず中身の枠だけ置く */
   if(db.entries.length) parts.cand = '<div id="colRift"></div>';
   /* 「その他」は、まだ分類していないテーマがあるときだけ出す(2026-12-14f。「ひとの性格」を消して空になったため) */
-  const tabs = THEME_TABS.filter(t => t.key !== "other" || parts.other);
+  const tabs = THEME_TABS.filter(t => (t.key !== "other" && t.key !== "phrase") || parts[t.key]);
   if(!tabs.some(t => t.key === themeTab)) themeTab = tabs[0].key;
   let h = '<div class="row" style="flex-wrap:wrap; gap:6px; margin:0 0 12px">'
     + tabs.map(t => '<button class="chip'+(themeTab === t.key ? " on" : "")+'" onclick="setThemeTab(\''+t.key+'\')">'
@@ -1701,7 +1719,69 @@ function renderThemes(){
   h += parts[themeTab] || '<div class="empty">このタブには、まだテーマがありません。</div>';
   el.innerHTML = h;
   if($("colRift")) renderRift();
+  el.querySelectorAll("details[data-topic]").forEach(d=>{
+    const fill = ()=>{ const b = d.querySelector(".topicbody"); if(d.open && !b.innerHTML) b.innerHTML = topicBodyHtml(d.dataset.topic); };
+    d.addEventListener("toggle", ()=>{ d.open ? topicOpen.add(d.dataset.topic) : topicOpen.delete(d.dataset.topic); fill(); });
+    fill();   // 開いたまま戻ってきたときは、先に中身を入れてから元の位置へ戻す
+  });
+  const old = el.querySelector("details[data-oldbook]");
+  if(old) old.addEventListener("toggle", ()=>{ topicOldOpen = old.open; });
   riftRestoreScroll();
+}
+/* ---------- 話題で並べる(2026-12-14g、Mayの依頼) ----------
+   「『データから』のほうが『色』＞『ピンク』のようにテーマで綺麗にまとまっていて見やすい。本から来たテーマのまとめ方を改善して」。
+   それまでは本の見開きが単位で、「色・買い物」に数字や家族の語まで入り、同じ語が何か所にも出ていた。
+   いまは 話題 → 語 の順で、**1つの語は1か所だけ**。載せるのは2言語以上にある語（ことわざ・文化・生き物は1言語だけの語も）。
+   どの語がどの話題かは db.topics（同梱データの最後のブロック。正本は prism/話題/話題の表.json）。**本の語なので、この公開ファイルには書かない。**
+   前の並び（本のページの分け方。1言語だけの語も全部ある）は、いちばん下に畳んで残してある。
+   db.topics が空の端末（まだ取り込み直していない）では、前の並びのまま出る。戻すなら renderThemes の topicViewHtml() の行を消す */
+const topicOpen = new Set();     // 開いている話題。語を見て戻ったときにそのまま出す（この画面を開いている間だけ）
+let topicOldOpen = false;
+let topicIdx = null, topicIdxOf = null, topicIdxT = null;
+function topicIndex(){
+  const lm = labelMap();
+  if(topicIdxOf === lm && topicIdxT === db.topics) return topicIdx;
+  topicIdx = new Map(); topicIdxOf = lm; topicIdxT = db.topics;
+  const known = new Set();
+  (db.topics||[]).forEach(g => (g.topics||[]).forEach(t=>{
+    (t.labels||[]).forEach(n => known.add(n));
+    topicIdx.set(t.name, (t.labels||[]).filter(n => topicLangs(n).length));
+  }));
+  /* あとから増えた語で、表にまだ無いもの。黙って落とさない */
+  const notBook = new Set(THEME_GROUPS.filter(g => g.notFromBook).flatMap(g => g.themes.map(tid)));
+  const rest = [];
+  lm.forEach((ids, n)=>{
+    if(known.has(n) || !ids.some(i => (sense(i).themeIds||[]).some(t => !notBook.has(t)))) return;
+    if(topicLangs(n).length >= 2) rest.push(n);
+  });
+  topicIdx.set("まだ分けていない語", rest);
+  return topicIdx;
+}
+function topicEntries(n){ return (labelMap().get(n)||[]).flatMap(i => entriesOf(i)).filter(e => e.status === "present" && e.term); }
+function topicLangs(n){ const s = new Set(topicEntries(n).map(e => e.lang)); return db.langs.filter(l => s.has(l)); }
+function topicBodyHtml(name){
+  return (topicIndex().get(name)||[]).map(n=>{
+    const es = topicEntries(n), ls = topicLangs(n);
+    const ids = labelMap().get(n), first = ids.find(i => !sense(i).solo && langsOf(i).length) || es[0].senseId;   // 比較軸があればそれを開く
+    const ts = [...new Set(ls.map(l => es.find(e => e.lang === l).term))];
+    return '<div class="card tap" onclick="riftGo(\''+esc(first)+'\')"><div class="row"><b class="grow">'+esc(n)+'</b>'
+      + '<span class="sub">'+ls.length+'言語</span></div>'
+      + '<div class="sub" style="font-size:calc(13.5px * var(--fs,1))">'+ts.slice(0,5).map(esc).join(" ・ ")+(ts.length > 5 ? " …" : "")+'</div></div>';
+  }).join("");
+}
+function topicViewHtml(oldHtml){
+  const ix = topicIndex();
+  const fold = t => '<details class="sect" data-topic="'+esc(t)+'"'+(topicOpen.has(t) ? " open" : "")+'><summary class="ghead">'
+    + esc(t)+' '+ix.get(t).length+'</summary><div class="topicbody"></div></details>';
+  let h = '<div class="sub" style="margin:0 2px 4px">本の語を<b>話題ごと</b>にまとめたもの。2つ以上の言語にある語を、1つの語は1か所だけに出す。</div>';
+  db.topics.forEach(g=>{
+    const ts = (g.topics||[]).map(t => t.name).filter(t => (ix.get(t)||[]).length);
+    if(ts.length) h += '<div class="topicgroup">'+esc(g.name)+'</div>' + ts.map(fold).join("");
+  });
+  if(ix.get("まだ分けていない語").length) h += '<div class="topicgroup">そのほか</div>' + fold("まだ分けていない語");
+  return h + '<div class="topicgroup">本のページの分け方</div><details class="sect" data-oldbook'+(topicOldOpen ? " open" : "")+'><summary class="ghead">本の見開きごとのテーマ</summary>'
+    + '<div class="sub" style="margin:6px 2px 8px">元の本の編集者が決めた分類。<b>1つの言語にしか無い語も、ここには全部ある。</b>同じ語が複数のテーマに入ることもある。</div>'
+    + oldHtml + '</details>';
 }
 let themeFilter = "";
 let themeListScroll = 0;   // テーマの一覧のどこから開いたか(2026-12-01)。戻ったときにそこへ戻す
@@ -3398,6 +3478,7 @@ function importData(text){
     const where = "ブロック" + (bi+1);
 
     (b.langs||[]).forEach(upsertLang);
+    if(Array.isArray(b.topics)) db.topics = b.topics;   // 話題の表は丸ごと入れ替える(2026-12-14g)
 
     (b.themes||[]).forEach(t=>{
       const name = typeof t === "string" ? t : t.name;
