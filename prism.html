@@ -407,7 +407,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-14g";
+const BUILD = "2026-12-14h";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -1659,8 +1659,8 @@ const THEME_TABS = [
   {key:"atlas",  name:"Atlasの◇と同じ軸"},
   {key:"book",   name:"本から来たテーマ"},
   {key:"phrase", name:"言い回し"},
+  {key:"cand",   name:"データから"},      // 2026-12-14h Mayの指定で「Mayの記録」と入れ替えた
   {key:"may",    name:"Mayの記録"},
-  {key:"cand",   name:"データから"},
   {key:"other",  name:"その他"}
 ];
 function themeTabOf(g){
@@ -2234,6 +2234,29 @@ function soundCat(sn){
   const hit = SOUND_CATS.find(c => c[1](k));
   return hit ? hit[0] : "その他";
 }
+/* 話題の表があるときは、「本から来たテーマ」と同じまとまり・同じ話題名・同じ順で並べる(2026-12-14h、Mayの依頼
+   「『データから』の並びも、もう少しわかりやすい並びに」）。語の順も話題の表の順。
+   表に無い語（Mayの記録にしか無い語など）は、最後の「そのほか」に元の項目名で出す（消えない）。
+   返り値 [{name:まとまり, topics:[{name, items}]}]。表がまだ無い端末では null を返し、前の SOUND_CATS の並びになる。
+   戻すなら soundViewHtml の soundTopicGroups(list) を null にする */
+function soundTopicGroups(list){
+  if(!(db.topics||[]).length) return null;
+  const at = new Map(), out = db.topics.map(g => ({name:g.name, topics:(g.topics||[]).map(t => ({name:t.name, items:[]}))}));
+  db.topics.forEach((g,i) => (g.topics||[]).forEach((t,j) => (t.labels||[]).forEach((n,k) => at.set(n,[i,j,k]))));
+  const rest = new Map();
+  list.forEach(x=>{
+    const p = at.get(x.s.name);
+    if(p){ out[p[0]].topics[p[1]].items.push(x); return; }
+    const c = soundCat(x.s);
+    if(!rest.has(c)) rest.set(c, []);
+    rest.get(c).push(x);
+  });
+  out.forEach(g => g.topics.forEach(t => t.items.sort((a,b) => at.get(a.s.name)[2] - at.get(b.s.name)[2])));
+  if(rest.size) out.push({name:"そのほか", topics:[...rest].map(([name,items]) => ({name, items}))});
+  return out.map(g => ({name:g.name, topics:g.topics.filter(t => t.items.length)})).filter(g => g.topics.length);
+}
+const soundOpen = new Set();   // 開いている項目。語を見て戻る・⭐を付けるなどで描き直しても閉じない(2026-12-14h)
+function soundToggle(d){ d.open ? soundOpen.add(d.dataset.sound) : soundOpen.delete(d.dataset.sound); }
 /* 音が似ている語の一覧(2026-09-12k)。似ている言語と、**そこに入らない言語**を並べて出す。 */
 function soundViewHtml(){
   const list = soundList().filter(x => (!riftLang || x.forms.has(riftLang)) && riftVisible("n:"+x.s.id));
@@ -2280,10 +2303,15 @@ function soundViewHtml(){
   cats.forEach(c => byCat.get(c).sort((a,b) =>
     (a.s.order==null?1e9:a.s.order) - (b.s.order==null?1e9:b.s.order)
     || String(a.s.name).localeCompare(String(b.s.name), "ja")));
-  const body = cats.map(c =>
-      '<details class="sect"'+(cats.length === 1 ? ' open' : '')
-      + '><summary class="ghead">'+esc(c)+' '+byCat.get(c).length+'</summary>'
-      + byCat.get(c).map(cardOf).join("") + '</details>').join("");
+  const fold = (c, items, only) =>
+      '<details class="sect" data-sound="'+esc(c)+'" ontoggle="soundToggle(this)"'+(only || soundOpen.has(c) ? ' open' : '')
+      + '><summary class="ghead">'+esc(c)+' '+items.length+'</summary>'
+      + items.map(cardOf).join("") + '</details>';
+  const tg = soundTopicGroups(list);
+  const body = tg
+    ? tg.map(g => '<div class="topicgroup">'+esc(g.name)+'</div>'
+        + g.topics.map(t => fold(t.name, t.items, tg.length === 1 && g.topics.length === 1)).join("")).join("")
+    : cats.map(c => fold(c, byCat.get(c), cats.length === 1)).join("");
   h += body || '<div class="empty">該当なし。</div>';
   return h;
 }
