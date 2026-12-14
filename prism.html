@@ -404,7 +404,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-14d";
+const BUILD = "2026-12-14e";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -515,7 +515,16 @@ const uid  = () => Date.now().toString(36) + Math.random().toString(36).slice(2,
 
 const byId = (arr,id) => arr.find(x => x.id === id);
 const theme = id => byId(db.themes,id);
-const sense = id => byId(db.senses,id);
+/* 意味は17,000件あり、毎回先頭から探すとテーマを開くのに1秒かかっていた(2026-12-14e)。
+   db.senses が入れ替わるか件数が変わったら作り直す */
+let senseIdx = null, senseIdxOf = null, senseIdxN = -1;
+const sense = id => {
+  if(senseIdxOf !== db.senses || senseIdxN !== db.senses.length){
+    senseIdx = new Map(); db.senses.forEach(s => { if(!senseIdx.has(s.id)) senseIdx.set(s.id, s); });
+    senseIdxOf = db.senses; senseIdxN = db.senses.length;
+  }
+  return senseIdx.get(id);
+};
 const source = id => byId(db.sources,id);
 const bookTheme = id => byId(db.bookThemes,id);
 
@@ -1463,7 +1472,91 @@ function srcLineHtml(e){
   if(e.page) bits.push("p."+esc(e.page));
   return bits.length ? '<div class="srcline">'+bits.join(" ／ ")+'</div>' : "";
 }
-function entryHtml(e){
+/* ---------- 完全に同じ語をまとめて見せる(2026-12-14e、Mayの依頼) ----------
+   「同じワードがいくつも並ぶ。完全に同じものはまとめて、複数ページに載っている旨を書く」。
+   **見せ方だけ。データ(db.entries)は1件も統合・削除しない。**
+   同じ＝言語・綴り・読み・日本語・性や体などの表示がすべて同じもの。1つでも違えば別々に出す。
+   「〜」「？」の文字コードの違い（見た目は同じ）は同じとみなす。注・紙面の欄・構文枠の印・⚠ だけが違うときはまとめて、違う分をそのページの横に書く（どのページの注か分かるように）。
+   戻すなら、renderSense の sameWordGroups(...).map(sameWordHtml) を es.map(entryHtml) に、sameWordOnce() の呼び出しを素通しにする */
+const sameLook = t => String(t||"").normalize("NFC").trim().replace(/[~～]/g, "〜").replace(/？/g, "?").replace(/！/g, "!");
+function sameWordKey(e){
+  if(e.status !== "present" || !e.term) return "";   // 未掲載・対応語なしは、語ではないのでまとめない
+  const nm = (sense(e.senseId)||{}).name;
+  return JSON.stringify([e.lang, sameLook(e.term), sameLook(e.reading), e.readingStatus||"", (e.ja && e.ja !== nm) ? e.ja : "",
+    e.headword||"", e.gender||"", e.register||"", e.aspect||"", e.normalizedText||"", e.sourceNumeric, e.verifiedNumeric]);
+}
+function sameWordGroups(es){
+  const m = new Map();
+  es.forEach((e, i)=>{ const k = sameWordKey(e) || "#" + i; if(!m.has(k)) m.set(k, []); m.get(k).push(e); });
+  return [...m.values()];
+}
+const pagesOf = g => new Set(g.map(e => e.bookThemeId || e.sourceId + "/" + e.page)).size;
+/* 比較キーの無い語(solo)は、ページごとに別の意味として入っている。同じラベルで、語も完全に同じものを集める */
+let twinIdx = null, twinIdxOf = null;   // entryIndex が作り直されたら、こちらも作り直す
+const twinKey = (e, k) => sameLook((sense(e.senseId)||{}).name) + "\u0001" + k;
+function soloTwins(e){
+  const k = sameWordKey(e); if(!k) return [];
+  const em = entryMap();
+  if(twinIdxOf !== em){
+    twinIdx = new Map(); twinIdxOf = em;
+    db.entries.forEach(x=>{
+      const xk = sameWordKey(x); if(!xk || !(sense(x.senseId)||{}).solo) return;
+      const t = twinKey(x, xk);
+      if(!twinIdx.has(t)) twinIdx.set(t, []);
+      twinIdx.get(t).push(x);
+    });
+  }
+  return twinIdx.get(twinKey(e, k)) || [];
+}
+/* 一覧用。同じ本の完全に同じ語だけでできた solo は、最初の1枚だけ残す */
+function sameWordOnce(list){
+  const seen = new Set();
+  return list.filter(s=>{
+    const es = entriesOf(s.id);
+    if(!s.solo || !es.length || es.some(e => !sameWordKey(e))) return true;
+    const k = sameLook(s.name) + "\u0001" + es.map(e => e.sourceId + sameWordKey(e)).sort().join("\u0001");
+    return seen.has(k) ? false : !!seen.add(k);
+  });
+}
+function sameWordHtml(g){
+  if(g.length === 1) return entryHtml(g[0]);
+  const e = Object.assign({}, g[0]);
+  const differs = f => new Set(g.map(x => JSON.stringify(x[f] || ""))).size > 1;
+  /* 読みの印（＊＋）は、ひかえめなほうを出す */
+  const lv = ["draft","rules"].find(v => g.some(x => x.readingLevel === v));
+  if(lv) e.readingLevel = lv;
+  const own = ["kind","section","note","readingNote"].filter(differs);
+  own.forEach(f => { e[f] = ""; });
+  const flagOwn = differs("flags") || differs("reviewNote") || differs("reviewRef");
+  if(flagOwn){ e.flags = []; e.reviewNote = ""; e.reviewRef = ""; }
+  const books = new Map();
+  g.forEach(x=>{
+    if(!books.has(x.sourceId)) books.set(x.sourceId, new Map());
+    const m = books.get(x.sourceId), k = x.bookThemeId || x.page;
+    if(!m.has(k)) m.set(k, []);
+    m.get(k).push(x);
+  });
+  const pre = {section:"紙面の欄: ", note:"", readingNote:"読みについて: "};
+  const n = pagesOf(g);
+  let h = n > 1 ? '<div class="srcline"><b>'+n+'つのページに載っています</b></div>' : '';
+  books.forEach((m, srcId)=>{
+    const src = source(srcId);
+    let any = false;
+    const ps = [...m.values()].map(xs=>{
+      const x = xs[0], bt = bookTheme(x.bookThemeId);
+      const extra = [...new Set(xs.flatMap(y => own.filter(f => f === "kind" ? y.kind === "pattern" : y[f]).map(f => f === "kind" ? "構文枠" : pre[f] + y[f])))];
+      const fl = flagOwn ? [...new Set(xs.map(flagsHtml))].join("") : "";
+      if(extra.length || fl) any = true;
+      return (bt ? '<button onclick="openBookTheme(\''+esc(bt.id)+'\')">'+esc(bt.name)+'</button>' : '')
+        + (x.page ? ' p.'+esc(x.page) : '')
+        + (extra.length ? ' — ' + extra.map(esc).join(" ／ ") : '') + fl;
+    }).filter(Boolean);
+    h += '<div class="srcline">' + (src ? esc(src.title) + (src.edition ? "（"+esc(src.edition)+"）" : "") : "")
+      + (ps.length ? (any ? ps.map(t => '<div>'+t+'</div>').join("") : (src ? " ／ " : "") + ps.join(" ・ ")) : "") + '</div>';
+  });
+  return entryHtml(e, h);
+}
+function entryHtml(e, srcHtml){
   if(e.status === "absent_in_source")
     return '<div class="entry"><div class="state miss">この資料には載っていない</div>'
       + (e.note?'<div class="sub">'+esc(e.note)+'</div>':'') + srcLineHtml(e) + '</div>';
@@ -1481,7 +1574,7 @@ function entryHtml(e){
     + colEntryPlusHtml(e)
     + sameTermHtml(e)
     + flagsHtml(e)
-    + srcLineHtml(e) + '</div>';
+    + (srcHtml || srcLineHtml(e)) + '</div>';
 }
 /* 集め先があるとき、語そのものを入れる＋(2026-09-14)。
    意味ごと入れるのとは別で、「この言語のこの語だけ」を観察の軸に置きたいときに使う。 */
@@ -1623,7 +1716,7 @@ function senseCard(s, mode){
     grp.forEach(x => entriesOf(x.id).forEach(e => {
       if(e.status === "present" && e.term) terms[e.lang === searchLang ? "unshift" : "push"](e.term);   // 絞っている言語を先頭に(2026-12-14)
     }));
-    preview = terms.slice(0,5).join(" ・ ");
+    preview = [...new Set(terms)].slice(0,5).map(esc).join(" ・ ");   // 同じ語は1回だけ(2026-12-14e)
     right = labelGroupLangs(s.id).size + "言語（ラベル一致）";
   } else {
     ls = langsOf(s.id);
@@ -1632,7 +1725,9 @@ function senseCard(s, mode){
       const e = entriesOf(s.id,l).filter(x=>x.status==="present")[0];
       return e ? esc(e.term) : "";
     }).filter(Boolean).join(" ・ ") + (ls.length>4 ? " …" : "");
-    right = s.solo ? "この資料のみ" : ls.length + "言語";
+    const e0 = s.solo ? entriesOf(s.id)[0] : null;
+    const np = e0 ? pagesOf([e0].concat(soloTwins(e0).filter(x => x.sourceId === e0.sourceId))) : 1;
+    right = s.solo ? "この資料のみ" + (np > 1 ? " ・ " + np + "ページ" : "") : ls.length + "言語";
   }
   return '<div class="card tap" onclick="openSense(\''+esc(s.id)+'\')">'
     + '<div class="row"><b class="grow">'+esc(s.name)+'</b>'
@@ -1643,11 +1738,12 @@ function senseCard(s, mode){
 /* テーマ一覧の3段組み。
    比較軸 → 同じ日本語ラベルで並ぶ語 → この本だけの語（本ごとに畳む） */
 function sectionedList(list){
-  const axis = [], label = [], only = [];
+  const axis = [], label = []; let only = [];
   list.forEach(s=>{
     if(!s.solo){ axis.push(s); return; }
     (labelGroupLangs(s.id).size >= 2 ? label : only).push(s);
   });
+  only = sameWordOnce(only);   // 別のページに載っている完全に同じ語は1枚に(2026-12-14e)
   /* 3つの段を畳む(2026-09-11にMayの依頼)。
      動詞・疑問詞は177枚、自己紹介は156枚あって、開いた瞬間から延々スクロールしていた。
      テーマを開くと3行だけ出て、読みたい段をタップして開く。
@@ -1795,7 +1891,7 @@ function renderWords(){
   /* 検索結果でも、同じ日本語ラベルの語は1枚にまとめる。
      「クリスマス」で8枚並ぶより、8言語ぶんが1枚に見えるほうが読める。 */
   const seen = new Set(); const cards = [];
-  list.forEach(s0=>{
+  sameWordOnce(list).forEach(s0=>{
     if(seen.has(s0.id)) return;
     if(s0.solo && labelGroupLangs(s0.id).size >= 2){
       [s0].concat(sameLabel(s0.id)).forEach(x => x && seen.add(x.id));
@@ -1840,16 +1936,19 @@ function renderSense(id){
      他の本に同じラベルの語があることが多い。**統合はしない。**
      戻すなら下のブロックを消す。 */
   const same = sameLabel(id);
+  const mine = new Set(entriesOf(id).map(sameWordKey).filter(Boolean));   // 下の枠に「Nつのページ」としてまとめた語は、ここには出さない(2026-12-14e)
   if(same.length){
     const rows = [];
-    same.forEach(o => entriesOf(o.id).forEach(e=>{
-      if(e.status !== "present" || !e.term) return;
+    const rest = same.flatMap(o => entriesOf(o.id).filter(e => e.status === "present" && e.term && !(o.solo && mine.has(sameWordKey(e)))));
+    sameWordGroups(rest).forEach(g=>{
+      const e = g[0], o = sense(g.map(x=>x.senseId).find(i => !(sense(i)||{}).solo) || e.senseId);   // 比較軸があればそちらへ移る
+      const ts = [...new Set(g.map(x => (source(x.sourceId)||{}).title || ""))], n = pagesOf(g);
       rows.push('<div class="entry" style="cursor:pointer" onclick="openSense(\''+esc(o.id)+'\')">'
         + '<div class="langname">'+esc(e.lang)+'</div>'
         + '<div class="term" style="font-size:calc(17px * var(--fs,1))">'+esc(e.term)+'</div>'
         + readingHtml(e)
-        + '<div class="srcline">'+esc((source(e.sourceId)||{}).title||"")+'</div></div>');
-    }));
+        + '<div class="srcline">'+esc(ts.join(" ／ "))+(n > 1 ? " ・ "+n+"ページ" : "")+'</div></div>');
+    });
     if(rows.length){
       h += '<h2 style="margin:14px 0 6px">同じ日本語ラベルの語</h2>'
         + '<div class="sub" style="margin-bottom:6px">比較キーは付いていない。'
@@ -1868,6 +1967,7 @@ function renderSense(id){
   h += '<div class="card">';
   langsForSense(id).forEach(l=>{
     const es = entriesOf(id,l);
+    const twins = [...new Set(es.flatMap(soloTwins))].filter(x => x.senseId !== id);
     /* 音が近い言語のまとまり(2026-09-12k)。同じ印が付いた言語どうしが近い */
     let mark = "";
     sndGroups.forEach((g, gi) => { if(g.includes(l)) mark = "音" + ("ABC".charAt(gi) || ""); });
@@ -1885,7 +1985,7 @@ function renderSense(id){
                       .filter(a => a !== "男女の別（要確認）");
                     return ax.length === 1 ? "（"+esc(ax[0])+"）" : ""; })())
           + '</span>' : '') + '</div>';
-    if(es.length){ h += es.map(entryHtml).join(""); }
+    if(es.length){ h += sameWordGroups(es.concat(twins)).map(sameWordHtml).join(""); }
     else {
       const na = themeNoteFor(id, l);
       h += na
