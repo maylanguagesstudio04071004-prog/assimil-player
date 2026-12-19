@@ -905,7 +905,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-13a";
+const BUILD = "2026-12-20a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -7026,7 +7026,11 @@ const GRAM_NEW_DEFAULT = 30;
    単語はそのまま。戻すなら studyNewSteps を STUDY_NEW_STEPS だけに、既定を GRAM_NEW_DEFAULT に */
 const AUTO_NEW_STEPS = [5, 10, 20, 30, 50];
 const AUTO_NEW_DEFAULT = 10;
-function studyNewSteps(mode = studyMode){ return mode === "word" ? STUDY_NEW_STEPS : AUTO_NEW_STEPS; }
+/* 2026-12-20: 文法(§)だけ選択肢を 5・7・10・12・15 に(Mayの依頼)。既定 10 はそのまま。
+   前の端末に残っている値がこの中に無いとき(20・30・50)は既定の 10 として扱う。本文の行は AUTO_NEW_STEPS のまま。
+   戻すなら GRAM_NEW_STEPS の行を消し、studyNewSteps を mode === "word" ? STUDY_NEW_STEPS : AUTO_NEW_STEPS に戻す */
+const GRAM_NEW_STEPS = [5, 7, 10, 12, 15];
+function studyNewSteps(mode = studyMode){ return mode === "word" ? STUDY_NEW_STEPS : mode === "gram" ? GRAM_NEW_STEPS : AUTO_NEW_STEPS; }
 function studyNewKey(mode){ return mode === "gram" ? ".gramNew" : mode === "line" ? ".lineNew" : ".studyNew"; }
 function studyNewCap(mode = studyMode){
   const def = mode === "word" ? STUDY_NEW_DEFAULT : AUTO_NEW_DEFAULT;
