@@ -905,7 +905,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-25b";
+const BUILD = "2026-12-25c";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -4716,6 +4716,7 @@ $("fWord").onclick = ()=>{ searchType="word"; renderSearch(); };
 $("fTag").onclick = ()=>{ searchType="tag"; renderSearch(); };
 
 /* ---------- favorites ---------- */
+const gramOpen = new Set();   // §→文法で開いている課("言語|課"、2026-12-25)
 let favView = "con"; // 2026-08-15。◇を既定にした(§617件の陰に隠れていたため)
 if($("fmFav")) $("fmFav").onclick = ()=>{ favView = "fav"; renderFavs(); };
 if($("fmObs")) $("fmObs").onclick = ()=>{ favView = "obs"; renderFavs(); };
@@ -4851,7 +4852,7 @@ function renderFavs(){
       .filter(g=>!favFilter || g.lang===favFilter)
       /* 課の若い順(2026-12-25、Mayの依頼)。同じ課の中は言語の順、同じ言語の中は取り込んだ順(テキストの順)。課の無いものは最後。
          前は§の名前の順(あいうえお順)だった。戻すなら下の sort を
-         a.topic.localeCompare(b.topic, "ja") || langOrder(a.lang)-langOrder(b.lang) にして、課の見出し(lastLesson)を消す */
+         a.topic.localeCompare(b.topic, "ja") || langOrder(a.lang)-langOrder(b.lang) にする */
       .sort((a,b)=>
         (a.lesson==null ? 1e9 : a.lesson)-(b.lesson==null ? 1e9 : b.lesson)
         || langOrder(a.lang)-langOrder(b.lang));
@@ -4876,35 +4877,52 @@ function renderFavs(){
     cnt.style.cssText = "margin:2px 4px 10px";
     cnt.textContent = list.length + " 件 / " + new Set(list.map(g=>g.topic)).size + " topic";
     box.appendChild(cnt);
-    let lastTopic = null, lastLesson;
-    const perLesson = new Map();
-    list.forEach(g=>perLesson.set(g.lesson, (perLesson.get(g.lesson) || 0) + 1));
-    list.forEach(g=>{
-      if(g.lesson !== lastLesson){
-        lastLesson = g.lesson; lastTopic = null;
-        const lh = document.createElement("div");
-        lh.className = "gram-lesson";
-        lh.style.cssText = "margin:22px 4px 2px; padding-bottom:4px; border-bottom:1px solid var(--border); font-weight:700; font-size:calc(17px * var(--fs,1))";
-        lh.textContent = (g.lesson != null ? "L" + g.lesson : "課の指定なし") + "（" + perLesson.get(g.lesson) + "件）";
-        box.appendChild(lh);
-      }
-      if(g.topic !== lastTopic){
-        lastTopic = g.topic;
-        const h = document.createElement("div");
-        h.className = "lesson-head";
-        h.textContent = gMark(g) + " " + g.topic + " »";
-        h.style.cursor = "pointer";
-        h.onclick = ()=>openTopicPage(g.topic, g.type || "grammar");
-        box.appendChild(h);
-      }
-      const row = document.createElement("div");
-      row.className = "result";
-      const preview = (g.body||"").split("\n")[0].slice(0, 90);
-      row.innerHTML = '<div class="body"><div class="txt">' + esc(preview) + (g.body && g.body.length>90 ? "…" : "") + '</div>'
-        + '<div class="meta">' + esc(g.lang) + (g.lesson!=null ? ' · L' + g.lesson : '')
-        + ((g.examples||[]).length ? ' · 例文' + g.examples.length : '') + '</div></div>';
-      row.onclick = ()=>openGrammarPopup(g, row.getBoundingClientRect());
-      box.appendChild(row);
+    /* 課の一覧(2026-12-25、Mayの依頼)。「L7（7件）」だけを並べ、押すとその課の§がその場で開く(もう一度押すと閉じる)。
+       開いた課は gramOpen(言語|課)に覚えておき、描き直しても開いたまま。アプリを開き直すと全部閉じた形に戻る。
+       前(12-25b)は全部の§を開いたまま並べていた。戻すなら open を常に true にする */
+    const byLesson = new Map();
+    list.forEach(g=>{ if(!byLesson.has(g.lesson)) byLesson.set(g.lesson, []); byLesson.get(g.lesson).push(g); });
+    const fillLesson = (wrap, gs)=>{
+      let lastTopic = null;
+      gs.forEach(g=>{
+        if(g.topic !== lastTopic){
+          lastTopic = g.topic;
+          const h = document.createElement("div");
+          h.className = "lesson-head";
+          h.textContent = gMark(g) + " " + g.topic + " »";
+          h.style.cursor = "pointer";
+          h.onclick = ()=>openTopicPage(g.topic, g.type || "grammar");
+          wrap.appendChild(h);
+        }
+        const row = document.createElement("div");
+        row.className = "result";
+        const preview = (g.body||"").split("\n")[0].slice(0, 90);
+        row.innerHTML = '<div class="body"><div class="txt">' + esc(preview) + (g.body && g.body.length>90 ? "…" : "") + '</div>'
+          + '<div class="meta">' + esc(g.lang) + (g.lesson!=null ? ' · L' + g.lesson : '')
+          + ((g.examples||[]).length ? ' · 例文' + g.examples.length : '') + '</div></div>';
+        row.onclick = ()=>openGrammarPopup(g, row.getBoundingClientRect());
+        wrap.appendChild(row);
+      });
+    };
+    byLesson.forEach((gs, lesson)=>{
+      const key = favFilter + "|" + lesson;
+      const b = document.createElement("button");
+      b.className = "con-row gram-lesson";
+      const wrap = document.createElement("div");
+      wrap.className = "gram-items";
+      const draw = ()=>{
+        const open = gramOpen.has(key);
+        b.setAttribute("aria-expanded", open ? "true" : "false");
+        b.innerHTML = '<div class="con-top"><span class="con-name">' + (lesson != null ? "L" + lesson : "課の指定なし") + '</span>'
+          + '<span class="con-n">' + gs.length + ' 件 ' + (open ? "▾" : "▸") + '</span></div>';
+        wrap.innerHTML = "";
+        wrap.style.cssText = open ? "margin:0 0 20px" : "";
+        if(open) fillLesson(wrap, gs);
+      };
+      b.onclick = ()=>{ if(gramOpen.has(key)) gramOpen.delete(key); else gramOpen.add(key); draw(); };
+      draw();
+      box.appendChild(b);
+      box.appendChild(wrap);
     });
     return;
   }
