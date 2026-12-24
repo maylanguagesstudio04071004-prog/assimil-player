@@ -905,7 +905,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-20a";
+const BUILD = "2026-12-25a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -5719,49 +5719,168 @@ function viRoman(text){
 /* オランダ語の読み(2026-09-16。Mayが選んだ: ドイツ語の読みと同じ流儀／語末の -en は n を落として ə)。
    長母音は重ねる（開音節の単母音も長く: maken→maakə）／g ch→ch／ij ei→ey／ui→öy／eu→öö／oe→u／ie→ii
    j→y／語末の d b→t p／語末の -e -en→ə／-ig→əch／-isch→is／-tie→tsii／tj→ch／sj→sh。規則は atlas-roman-rules §14。
+   2026-12-25に直した: 弱い e を伸ばさない(kinderen→kinderə。前は kindeerə)／-lijk→lək／-ige→əchə／gg→ch／-tie(子音の後)→sii／
+   複合語の切れ目(NL_CUT・aan|ge…)／外来語は NL_OVR(café garage bureau など)。戻すなら git の 2026-12-20a の nlRomanCore。
    例: goed→chut  maken→maakə  huis→höys  ijs→eys  leuk→löök  school→school  waar→waar  bed→bet */
 const NL_OVR = {"'t":"ət","'s":"əs","'n":"ən","'m":"əm","'ns":"əns","m'n":"mən","z'n":"zən","d'r":"dər","zo'n":"zoon",
-  "de":"də","je":"jə","we":"wə","ze":"zə","me":"mə","te":"tə","een":"ən","het":"ət","één":"een"};
-const NL_UNITS = ["ieuw","eeuw","auw","ouw","sch","ch","ng","nk","ij","ei","ui","eu","oe","ou","au","ie","aa","ee","oo","uu","uw","ph","th","tj","sj"];
-const NL_VD = {ieuw:"iiw", eeuw:"eew", auw:"au", ouw:"au", uw:"üw",
+  "de":"də","je":"jə","we":"wə","ze":"zə","me":"mə","te":"tə","een":"ən","het":"ət","één":"een",
+  "eén":"een",
+  "mét":"met",
+  "hé":"hee",
+  "hè":"he",
+  "wc":"weesee",
+  "cd":"seedee",
+  "e":"ee",
+  "café":"kaafee",
+  "cafés":"kaafees",
+  "eetcafé":"eetkaafee",
+  "internetcafé":"internetkaafee",
+  "oké":"ookee",
+  "museum":"müüzeeüm",
+  "kaasmuseum":"kaasmüüzeeüm",
+  "restaurant":"restoorant",
+  "gerestaureerd":"cherestooreert",
+  "chauffeur":"shooföör",
+  "douche":"dush",
+  "douchen":"dushə",
+  "champignonsoep":"shampinyonsup",
+  "chips":"ships",
+  "route":"rutə",
+  "wandelroute":"wandelrutə",
+  "journaal":"zhurnaal",
+  "garage":"chaaraazhə",
+  "etage":"eetaazhə",
+  "etalage":"eetaalaazhə",
+  "horloge":"horloozhə",
+  "beige":"beezhə",
+  "stage":"staazhə",
+  "joggen":"dzhoggə",
+  "website":"websayt",
+  "parttime":"parttaym",
+  "mail":"meel",
+  "e-mail":"iimeel",
+  "e-mails":"iimeels",
+  "cocktails":"kokteels",
+  "camping":"kemping",
+  "snackbar":"snekbar",
+  "weekend":"wiikent",
+  "crashen":"kreshə",
+  "service":"sörvis",
+  "lunch":"lünsh",
+  "plastic":"plestik",
+  "station":"staashon",
+  "stations":"staashons",
+  "internationaal":"internaatsyoonaal",
+  "traditionele":"traaditsyooneelə",
+  "organisatietalent":"orchaanizaatsiitaalent",
+  "politiebureau":"poolitsiibüüroo",
+  "sollicitatiebrief":"sollisitaatsiibriif",
+  "milieuactivisten":"milyööaktivistə",
+  "adieu":"aadyöö",
+  "officiële":"offisyeelə",
+  "televisie":"teeleviizii",
+  "visite":"viiziitə",
+  "kraamvisite":"kraamviiziitə",
+  "excuseer":"eksküüzeer",
+  "indonesië":"indooneeziə",
+  "straatenquête":"straatanketə",
+  "bosch":"bos",
+  "grolsch":"chrols",
+  "utrecht":"üütrecht",
+  "februari":"feebrüüaari",
+  "afrika":"aafrikaa",
+  "zuid-afrika":"zöyt-aafrikaa",
+  "traduisez":"tradüize",
+  "meteen":"meteen",
+  "ideeën":"ideeə",
+  "familiereunie":"faamiliireeüünii",
+  "zuylen":"zöylə",
+  "sjonge":"shongə",
+  "getsie":"chetsii",
+  "tevergeefs":"təvercheefs",
+  "ernaartoe":"ernaartu",
+  "reünie":"reeüünii",
+  "ge":"che",
+  "be":"be",
+  "lelijk":"leelək",
+  "lelijke":"leeləkə",
+  "toastjes":"toosches",
+  "mails":"meels",
+  "discotheek":"diskooteek",
+  "apotheek":"aapooteek",
+  "methode":"meetoodə",
+  "authentieke":"autentiikə",
+  "christina":"kristinaa",
+  "margot":"marchoo",
+  "ov-chipkaart":"oovee-shipkaart",
+  "vakantieplannen":"vaakansiiplannə",
+  "amerika":"aameerikaa",
+  "jenever":"yəneever",
+  "plezier":"pleziir",
+  "vrijgezel":"vreychezel",
+  "retourtje":"rəturchə",
+  "remedie":"reemeedii",
+  "logeren":"loozheerə",
+  "chocoladegebakjes":"shookoolaadəchebakyes",
+  "twaalfeneenhalfjarige":"twaalfəneenhalfyaarəchə"};
+// 複合語・前綴りの切れ目(切ってから1つずつ読む)
+const NL_CUT = {"vanavond":"van|avond", "vanaf":"van|af", "vanochtend":"van|ochtend", "eraan":"er|aan", "erop":"er|op", "erover":"er|over", "jezelf":"je|zelf", "mezelf":"me|zelf", "meneer":"me|neer", "terug":"te|rug", "tevreden":"te|vreden", "tekort":"te|kort", "teruggeven":"te|rug|geven", "terugreis":"te|rug|reis", "terugrijden":"te|rug|rijden", "dezelfde":"de|zelfde", "degenen":"de|genen", "oneindig":"on|eindig", "onaangename":"on|aangename", "ongeveer":"on|geveer", "ongelooflijk":"on|gelooflijk", "aangifte":"aan|gifte", "aanbevelen":"aan|bevelen", "aankleden":"aan|kleden", "aanwezig":"aan|wezig", "aansteker":"aan|steker", "afnemen":"af|nemen", "avondeten":"avond|eten", "morgenavond":"morgen|avond", "morgenochtend":"morgen|ochtend", "gisterenavond":"gisteren|avond", "vrijdagavond":"vrijdag|avond", "zaterdagochtend":"zaterdag|ochtend", "koopavond":"koop|avond", "oudejaarsavond":"oude|jaars|avond", "nieuwjaarsreceptie":"nieuw|jaars|receptie", "dagmenu":"dag|menu", "leverworst":"lever|worst", "spelregels":"spel|regels", "postzegels":"post|zegels", "gaspedaal":"gas|pedaal", "gelet":"ge|let", "geopend":"ge|opend", "huisbezoek":"huis|bezoek", "verhuisbericht":"verhuis|bericht", "plaatsbewijs":"plaats|bewijs", "rijbewijs":"rij|bewijs", "havengebied":"haven|gebied", "hoofdgerecht":"hoofd|gerecht", "rundergehakt":"runder|gehakt", "systeembeheerder":"systeem|beheerder", "vergelijkbaar":"ver|gelijk|baar", "vergeleken":"ver|geleken", "meergranenbrood":"meer|granen|brood", "bovenop":"boven|op", "binnenin":"binnen|in", "achterin":"achter|in", "onderin":"onder|in", "achteruit":"achter|uit", "achteruitkijkspiegel":"achter|uit|kijk|spiegel", "verderop":"verder|op", "lichtgele":"licht|gele", "windstreken":"wind|streken", "hagelstenen":"hagel|stenen", "provinciehoofdsteden":"provincie|hoofd|steden", "voorlezen":"voor|lezen", "meenemen":"mee|nemen", "ontbreken":"ont|breken", "ophalen":"op|halen", "ophangen":"op|hangen", "opendeden":"open|deden", "eindexamen":"eind|examen", "doktersrecept":"dokters|recept", "overal":"over|al", "opeens":"op|eens", "zoveel":"zo|veel", "elfstedentocht":"elf|steden|tocht", "watersnoodramp":"waters|nood|ramp", "regenjas":"regen|jas", "kunsthandelaar":"kunst|handelaar", "groothandelaren":"groot|handelaren", "kaasdragersgilde":"kaas|dragers|gilde", "kaasdragers":"kaas|dragers", "waddeneilanden":"wadden|eilanden", "goudviskom":"goud|vis|kom", "vanwege":"van|wege", "allereerst":"aller|eerst", "loketbediende":"loket|bediende", "loketbediendes":"loket|bediendes", "handtekening":"hand|tekening", "ondertekend":"onder|tekend", "uitstekend":"uit|stekend", "proberen":"pro|beren", "feliciteren":"felici|teren", "fotograferen":"fotogra|feren", "kopiëren":"kopi|ëren", "beneden":"be|neden", "originele":"origi|nele", "collega":"col|lega", "kilometer":"kilo|meter", "herinner":"her|inner", "herinnert":"her|innert", "herinnerd":"her|innerd", "herinneren":"her|inneren", "zevenenzeventigste":"zevenen|zeventigste", "negenennegentigste":"negenen|negentigste", "eenennegentigste":"eenen|negentigste", "achtennegentigste":"achten|negentigste", "negenenveertigste":"negenen|veertigste", "vijfendertig":"vijfen|dertig", "vijfenertig":"vijfen|ertig", "zesenvijftig":"zes|en|vijftig", "zesenvijftigste":"zes|en|vijftigste", "thuiskomt":"thuis|komt", "stacaravan":"sta|caravan"};
+const NL_SEP = /^(aan|achter|af|door|in|kwijt|mee|na|neer|om|onder|op|over|rond|schoon|terug|uit|voor|weg)(ge[^aeiouy].{2,})$/;
+const NL_UNITS = ["ieuw","eeuw","auw","ouw","eau","gg","ck","dj","uy","oi","sch","ch","ng","nk","ij","ei","ui","eu","oe","ou","au","ie","aa","ee","oo","uu","uw","ph","th","tj","sj"];
+const NL_VD = {eau:"oo", oi:"oi", uy:"öy", ieuw:"iiw", eeuw:"eew", auw:"au", ouw:"au", uw:"üw",
   ij:"ey", ei:"ey", ui:"öy", eu:"öö", oe:"u", ou:"au", au:"au", ie:"ii", aa:"aa", ee:"ee", oo:"oo", uu:"üü"};
 const NL_LONG = {a:"aa", e:"ee", o:"oo", u:"üü", i:"i", y:"i"};
 const NL_SHORT = {a:"a", e:"e", o:"o", u:"ü", i:"i", y:"i"};
 const nlIsV = u => /^[aeiouy]/.test(u);
-function nlRomanCore(w){
+const NL_IG = {"":"əch", e:"əchə", en:"əchə", er:"əcher", s:"əchs", st:"əchst", ste:"əchstə", t:"əcht", d:"əcht", de:"əchdə", heid:"əchheyt"};
+const NL_LIJK = {"":"lək", e:"ləkə", er:"ləker", s:"ləks", ste:"ləkstə", heid:"ləkheyt"};
+function nlRomanCore(w, mid){                       // mid: 後ろに部品が続く（語尾の -en の n を落とさない）
   if(NL_OVR[w] !== undefined) return NL_OVR[w];
-  w = w.replace(/'/g, "").replace(/é/g, "e").replace(/[ë]/g, "|e").replace(/[ï]/g, "|i");
-  // 語頭の ge- be- は短く書く（ドイツ語の読みの gesagt→gezaakt と同じ。geloof→cheloof）。geven beter のような5文字以下は外す
-  const prefixShort = w.length >= 6 && /^(ge|be)[^aeiouy|]/.test(w);
-  let tail = "";
-  if(/isch$/.test(w)){ w = w.slice(0, -4); tail = "is"; }
-  else if(/ische$/.test(w)){ w = w.slice(0, -5); tail = "isə"; }
-  else if(w.length > 4 && /[aeiou]tie$/.test(w)){ w = w.slice(0, -3); tail = "tsii"; }
-  else if(w.length > 3 && /[^aeiou]ig$/.test(w)){ w = w.slice(0, -2); tail = "əch"; }
+  if(NL_CUT[w]) return NL_CUT[w].split("|").map((x, i, a) => nlRomanCore(x, i < a.length - 1)).join("");
+  let m = w.match(NL_SEP);
+  if(m) return nlRomanCore(m[1]) + nlRomanCore(m[2]);          // aan|gekomen
+  m = w.match(/^(.{3,})((?:negentig|zeventig|negen|zeven)(?:ste)?)$/);   // achten|zeventig tweeën|negentig
+  if(m) return nlRomanCore(m[1], true) + nlRomanCore(m[2]);
+  w = w.replace(/'/g, "");
+  m = w.match(/^(.*[aeiouy].*)lijk(e|er|s|ste|heid)?$/);        // moeilijk→muilək（gelijk は切らない）
+  if(m && !/^(ver)?ge$/.test(m[1])) return nlRomanCore(m[1]) + NL_LIJK[m[2] || ""];
+  w = w.replace(/é/g, "ee").replace(/[èê]/g, "e").replace(/ë/g, "|e").replace(/ï/g, "|i").replace(/ü/g, "|u");
+  let tail = "", tailV = false;
+  if(/isch$/.test(w)){ w = w.slice(0, -4); tail = "is"; tailV = true; }
+  else if(/ische$/.test(w)){ w = w.slice(0, -5); tail = "isə"; tailV = true; }
+  else if((m = w.match(/^(.{2,}[aeiou])tie(s?)$/))){ w = m[1]; tail = "tsii" + m[2]; }
+  else if((m = w.match(/^(.*[aeiouy].*[^aeiouys])tie(s?)$/))){ w = m[1]; tail = "sii" + m[2]; }   // actie→aksii
+  else if((m = w.match(/^(.*[aeiouy].*[^aeiouy])ig(e|en|er|s|st|ste|t|d|de|heid)?$/))){ w = m[1]; tail = NL_IG[m[2] || ""]; tailV = true; }
+  // 語頭の ge- be- は短く書く（ドイツ語の読みの gesagt→gezaakt と同じ。geloof→cheloof begin→bechin）。geven beter のような語は外す
+  const prefixShort = /^(ge|be)([^aeiouy]|[ao])/.test(w) && (w.length >= 6 || /^(ge|be)[^aeiouy][aiou]/.test(w));
+  const prefixLong = w.length >= 6 && /^(ver|ont)[^aeiouy]/.test(w);
   let schwaEnd = false;
-  if(w.length > 3 && /[^aeiouy]en$/.test(w) && !/een$/.test(w)){ w = w.slice(0, -1); schwaEnd = true; }  // maken→make(ə)
+  if(!tail && !mid && w.length > 3 && /[^aeiouy]en$/.test(w) && !/een$/.test(w)){ w = w.slice(0, -1); schwaEnd = true; }  // maken→make(ə)
   const units = [];
   for(let i = 0; i < w.length;){
     if(w[i] === "|"){ i++; continue; }
-    // th は語頭だけ（thee thuis）。語中の th は複合語の切れ目（groot|handel）なので t と h に分ける
-    const u = NL_UNITS.find(x => w.startsWith(x, i) && !(x === "th" && i > 0)) || w[i];
+    // th ph は語頭だけ（thee Philips）。語中は複合語の切れ目（groot|handel op|halen）なので分ける
+    const u = NL_UNITS.find(x => w.startsWith(x, i) && !((x === "th" || x === "ph") && i > 0)) || w[i];
     units.push(u); i += u.length;
   }
-  let out = "";
+  let out = "", syl = 0;
   units.forEach((u, k)=>{
     const last = k === units.length - 1;
-    if(NL_VD[u]){ out += NL_VD[u]; return; }
+    if(NL_VD[u]){ out += NL_VD[u]; syl++; return; }
     if(u.length === 1 && nlIsV(u)){
-      if(last && u === "e" && (schwaEnd || units.length > 1)){ out += "ə"; return; }
+      const root = syl === 0 || (syl === 1 && (prefixShort || prefixLong));   // 語根の最初の音節
+      syl++;
+      if(last && !tailV && u === "e" && (schwaEnd || units.length > 1)){ out += "ə"; return; }
       if(k === 1 && prefixShort && u === "e"){ out += "e"; return; }
       const n1 = units[k+1], n2 = units[k+2];
       // 切り落とした語尾が母音で始まるとき（-ig -isch）、その前の子音1つは母音にはさまれている（regelmatig→...maatəch）
-      const tailV = tail && tail !== "tsii";
-      const open = last || (n1 && n1.length === 1 && !nlIsV(n1) && ((n2 && nlIsV(n2)) || (!n2 && tailV)));
-      out += open ? NL_LONG[u] : NL_SHORT[u];
+      const open = last || nlIsV(n1) || (n1.length === 1 && n1 !== "x" && ((n2 && nlIsV(n2)) || (!n2 && tailV)));
+      // 2つ目からの音節の、開いた e は弱い（kinderen→kinderə wandelen→wandelə）
+      out += open && !(u === "e" && !root) ? NL_LONG[u] : NL_SHORT[u];
       return;
     }
-    if(u === "g" || u === "ch") out += "ch";
+    if(u === "g" || u === "gg" || u === "ch" || u === "dj") out += "ch";
+    else if(u === "ck") out += "k";
     else if(u === "sch") out += "sch";
     else if(u === "j") out += "y";
     else if(u === "c") out += (units[k+1] && /^[eiy]/.test(units[k+1])) ? "s" : "k";
@@ -5785,6 +5904,7 @@ function nlRomanWord(tok){
   const m = s.match(/^([^\p{L}']*)(.*?)([^\p{L}]*)$/u);
   if(!m || !m[2]) return s.toLowerCase();
   const core = m[2].toLowerCase();
+  if(NL_OVR[core] !== undefined) return m[1] + NL_OVR[core] + m[3];                 // e-mail・ov-chipkaart
   if(/[0-9.]/.test(core)) return s.toLowerCase();   // 20u00・a.u.b のような数字や略語は変えない
   return m[1] + core.split("-").map(p => p ? nlRomanCore(p) : p).join("-") + m[3];
 }
