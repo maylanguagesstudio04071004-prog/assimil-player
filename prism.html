@@ -407,7 +407,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-14i";
+const BUILD = "2026-12-24a";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -420,7 +420,8 @@ const NATIVE = {
   "フランス語":"Français","ドイツ語":"Deutsch","トルコ語":"Türkçe","アラビア語":"العربية",
   "ヒンディー語":"हिन्दी","インドネシア語":"Bahasa Indonesia","タイ語":"ไทย","ロシア語":"Русский",
   "オランダ語":"Nederlands","ベトナム語":"Tiếng Việt","ポルトガル語":"Português","韓国語":"한국어",
-  "日本語":"日本語","हिंदी":"हिन्दी"
+  "日本語":"日本語","हिंदी":"हिन्दी",
+  "ルーマニア語":"Română"   /* 2026-12-24 旅の指さし会話帳 ルーマニア。19番目の言語 */
 };
 function toNative(l){ return NATIVE[String(l||"").trim()] || String(l||"").trim(); }
 
@@ -1207,7 +1208,8 @@ function riftMany(){
    最長共通部分列の比 2*LCS/(長さの和) が 0.72 以上なら「近い」。
    この値は、元の試作（Pythonの difflib）の判定と471組中471組で一致する。 */
 const SOUND_LATIN = ["English","Español","Français","Italiano","Deutsch","Türkçe",
-                     "Bahasa Indonesia","Nederlands","Tiếng Việt"];
+                     "Bahasa Indonesia","Nederlands","Tiếng Việt",
+                     "Română"];   /* 2026-12-24。読みを付けない言語なので原語で比べる（西・伊・尼と同じ） */
 function soundForm(e){
   if(e.status !== "present") return "";
   let f = SOUND_LATIN.includes(e.lang) ? (e.term||"") : (e.reading||"");
