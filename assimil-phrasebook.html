@@ -82,6 +82,7 @@ input,textarea,select{font-family:inherit}
 .langbar::-webkit-scrollbar{display:none}
 .langbar button{flex:none; padding:9px 16px; border-radius:20px; border:1px solid var(--border);
   background:var(--card); color:var(--sub); font-size:calc(14px * var(--fs,1)); font-weight:600; white-space:nowrap}
+.langbar.wrap{flex-wrap:wrap; overflow-x:visible}   /* ◇のテーマ・言語のタブは折り返して全部見せる(2026-12-28a) */
 .langbar button.on{background:var(--accent); border-color:var(--accent); color:#fff}
 /* lesson selector */
 .lesson-row{display:flex; align-items:center; gap:10px}
@@ -905,7 +906,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-27c";
+const BUILD = "2026-12-28a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -3085,7 +3086,7 @@ $("tagReturn").querySelector(".tg-go").onclick = ()=>{
   if(!tagReturn) return;
   const y = tagReturn.y;
   if(tagReturn.study){ const t = tagReturn.study; studyResume = t; showTab(t); window.scrollTo(0, y); return; }
-  if(tagReturn.topic != null) openTopicPage(tagReturn.topic, tagReturn.type);
+  if(tagReturn.topic != null) openTopicPage(tagReturn.topic, tagReturn.type, tagReturn.lang);
   else openTagPage(tagReturn.tag);
   $("mapPanel").scrollTop = y;
 };
@@ -4506,7 +4507,10 @@ function openTagPage(tag){
   $("mapClose").onclick = closeMap;
   panel.scrollTop = 0;
 }
-function openTopicPage(topic, type){
+/* 2026-12-28a: ◇のページを言語ごとのタブにした(Mayの依頼「◇時間などの中も、言語ごとにタブで分ける形式にしたい」)。
+   上にタブを並べ、押した言語のカードだけを出す。lang を渡すとその言語のタブで開く(文法の吹き出し・戻るボタンから)。
+   ことわざ・なまり(SOLO_TOPICS)と§のページは前のまま縦に並べる。戻すなら conTabs を false にする */
+function openTopicPage(topic, type, lang){
   // ◇のページは日本語から始めて、日本語に近い順に並べる(conLangOrder)。§は前のまま設定の言語順(2026-10-11)
   // ◇と§は別のページにする。前は同じ名前の◇と§(数詞・曜日・月・複数形・家族)が1ページに混ざっていた。
   // type は呼んだ側のカード(◇か§か)。無ければ、その名前の◇があれば◇。戻すなら filter の「&& …」を外す
@@ -4537,7 +4541,10 @@ function openTopicPage(topic, type){
       + "text-decoration:none; border:1px solid var(--border); border-radius:8px; padding:7px 11px";
     panel.appendChild(pb);
   }
-  entries.forEach(g=>{
+  const conTabs = isCon && !Object.values(SOLO_TOPICS).includes(topic);
+  const tabLangs = [...new Set(entries.map(g=>g.lang))];
+  let tabLang = conTabs ? (tabLangs.includes(lang) ? lang : tabLangs[0]) : null;
+  const cardCard = g=>{
     const c = document.createElement("div");
     c.className = "card";
     c.style.background = "var(--bg)";
@@ -4557,11 +4564,32 @@ function openTopicPage(topic, type){
         + "border-radius:9px; background:var(--card); border:1px solid var(--border); color:var(--text);"
         + "font-size:calc(14px * var(--fs,1)); line-height:1.5";
       b.innerHTML = esc(e.text) + '<span style="color:var(--sub); font-size:calc(11.5px * var(--fs,1))"> — L' + e.lesson + '</span>';
-      b.onclick = ()=>{ tagReturnNext = {topic, type: isCon ? "concept" : "grammar", y: panel.scrollTop}; closeMap(); jumpTo(e.lang, e.lesson, e.text); };
+      b.onclick = ()=>{ tagReturnNext = {topic, type: isCon ? "concept" : "grammar", lang: tabLang, y: panel.scrollTop}; closeMap(); jumpTo(e.lang, e.lesson, e.text); };
       c.appendChild(b);
     });
-    panel.appendChild(c);
-  });
+    return c;
+  };
+  if(conTabs){
+    const bar = document.createElement("div");
+    bar.className = "langbar wrap";
+    const cards = document.createElement("div");
+    const paint = ()=>{
+      bar.querySelectorAll("button").forEach(b=>b.classList.toggle("on", b.dataset.lang === tabLang));
+      cards.innerHTML = "";
+      entries.filter(g=>g.lang === tabLang).forEach(g=>cards.appendChild(cardCard(g)));
+    };
+    tabLangs.forEach(l=>{
+      const b = document.createElement("button");
+      b.textContent = l; b.dataset.lang = l;
+      b.onclick = ()=>{ tabLang = l; paint(); };
+      bar.appendChild(b);
+    });
+    panel.appendChild(bar);
+    panel.appendChild(cards);
+    paint();
+  } else {
+    entries.forEach(g=>panel.appendChild(cardCard(g)));
+  }
   panel.style.display = "block";
   $("mapBack").style.display = "block";
   $("mapClose").onclick = closeMap;
@@ -4724,11 +4752,13 @@ if($("fmFav")) $("fmFav").onclick = ()=>{ favView = "fav"; renderFavs(); };
 if($("fmObs")) $("fmObs").onclick = ()=>{ favView = "obs"; renderFavs(); };
 if($("fmCon")) $("fmCon").onclick = ()=>{ favView = "con"; renderFavs(); };
 if($("fmGram")) $("fmGram").onclick = ()=>{ favView = "gram"; renderFavs(); };
+let conGroupTab = "";   // ◇一覧で開いているテーマのタブ(2026-12-28a)
 const SOLO_TOPICS = {koto: "ことわざ", nama: "なまり"};   // ◇概念の一覧から外し、独立した切り替えにする題材
 if($("fmKoto")) $("fmKoto").onclick = ()=>{ favView = "koto"; renderFavs(); };
 if($("fmNama")) $("fmNama").onclick = ()=>{ favView = "nama"; renderFavs(); };
 if($("fmStudy")) $("fmStudy").onclick = ()=>{ favView = "study"; studyQueue = null; renderFavs(); };
 function renderFavs(){
+  $("favLangbar").classList.remove("wrap");   // ◇一覧のときだけ下で付ける(2026-12-28a)
   if($("fmFav")) $("fmFav").classList.toggle("on", favView==="fav");
   if($("fmObs")) $("fmObs").classList.toggle("on", favView==="obs");
   if($("fmCon")) $("fmCon").classList.toggle("on", favView==="con");
@@ -4806,14 +4836,30 @@ function renderFavs(){
     const grouped = new Set(CON_GROUPS.flatMap(g=>g[1]));
     const rest = [...byTopic.keys()].filter(t=>!grouped.has(t))
       .sort((a,b)=>byTopic.get(b).length - byTopic.get(a).length || a.localeCompare(b, "ja"));
-    CON_GROUPS.map(([name, topics])=>[name, topics.filter(t=>byTopic.has(t))])
+    /* 2026-12-28a: テーマ(時と暦など)をタブにした(Mayの依頼「縦に並んでいるので全体像が掴みにくい」)。
+       上の段(favLangbar)にテーマを並べ、押したテーマの◇だけを出す。最後に開いたテーマを覚えておく(conGroupTab)。
+       戻すなら conGroupTabs を false にする(前のように全部の組を見出し付きで縦に並べる) */
+    const conGroupTabs = true;
+    $("favLangbar").classList.toggle("wrap", conGroupTabs);
+    const groups = CON_GROUPS.map(([name, topics])=>[name, topics.filter(t=>byTopic.has(t))])
       .concat([["その他", rest]])
-      .filter(([, topics])=>topics.length)
+      .filter(([, topics])=>topics.length);
+    if(conGroupTabs){
+      if(!groups.some(([name])=>name === conGroupTab)) conGroupTab = groups[0][0];
+      groups.forEach(([name])=>{
+        const b = document.createElement("button");
+        b.textContent = name;
+        b.className = name === conGroupTab ? "on" : "";
+        b.onclick = ()=>{ conGroupTab = name; renderFavs(); };
+        $("favLangbar").appendChild(b);
+      });
+    }
+    groups.filter(([name])=>!conGroupTabs || name === conGroupTab)
       .forEach(([name, topics])=>{
         const h = document.createElement("div");
         h.className = "con-group";
         h.textContent = name;
-        box.appendChild(h);
+        if(!conGroupTabs) box.appendChild(h);
         topics.forEach(topic=>{
           const list = byTopic.get(topic);
           const langs = [...new Set(list.map(g=>g.lang))].sort((a,b)=>conLangOrder(a)-conLangOrder(b));
@@ -6914,7 +6960,7 @@ function openGrammarPopup(g, anchorRect){
     const lb = trPop.querySelector(".g-learn");
     lb.onclick = ()=>{ toggleGramStudy(g); lb.textContent = gramLearnLabel(g); lb.classList.toggle("on", !!gramStudyRec(g)); };
   }
-  trPop.querySelector(".g-page").onclick = ()=>{ hideTrPop(); openTopicPage(g.topic, g.type || "grammar"); };
+  trPop.querySelector(".g-page").onclick = ()=>{ hideTrPop(); openTopicPage(g.topic, g.type || "grammar", g.lang); };
   trPop.querySelector(".g-del").onclick = ()=>{
     if(!confirm("§ " + g.topic + "(" + g.lang + ")を削除しますか?")) return;
     db.grammar = db.grammar.filter(x=>x!==g);
