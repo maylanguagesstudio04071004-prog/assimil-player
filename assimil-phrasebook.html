@@ -906,7 +906,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-28a";
+const BUILD = "2026-12-28b";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -917,6 +917,9 @@ const NATIVE = {
   "ヒンディー語":"हिन्दी","インドネシア語":"Bahasa Indonesia","タイ語":"ไทย","ロシア語":"Русский",
   "オランダ語":"Nederlands","ベトナム語":"Tiếng Việt","ポルトガル語":"Português","韓国語":"한국어",
   "हिंदी":"हिन्दी",  // ヒンディー語の別綴り(ंとन्द)を同一視
+  /* 2026-12-28b: タガログ語。Mayの「現地ではTagalogですよね？であれば、Tagalogがいいです」で、Atlasでの名前は Tagalog にした。
+     ChatGPTの作る元データは Filipino なので、取り込みで Tagalog にそろえる。Prism では Filipino のまま(prismLang で読み替える) */
+  "タガログ語":"Tagalog", "Filipino":"Tagalog",
   "Arabic":"العربية"   // 2026-11-28: アラビア語の§が英語名「Arabic」で入っていた(17件)。今後は同じ言語として扱う
 };
 function toNative(l){ return NATIVE[l] || l; }
@@ -1607,7 +1610,7 @@ function langOrder(l){ const i = db.langs.indexOf(l); return i<0 ? 999 : i; }
    ここに無い言語は後ろに、設定の言語順で並ぶ。戻すなら conLangOrder の中身を langOrder(l) だけにする。
    2026-12-27a: Mayの依頼「イタリア語やスペイン語の近くに置いて欲しい」で、Română を Italiano と Español の間に入れた。
    戻すなら下の配列から "Română" を消す(一番うしろに戻る)。 */
-const CON_LANG_ORDER = ["日本語", "Türkçe", "हिन्दी", "中文", "Tiếng Việt", "ไทย", "Bahasa Indonesia",
+const CON_LANG_ORDER = ["日本語", "Türkçe", "हिन्दी", "中文", "Tiếng Việt", "ไทย", "Bahasa Indonesia", "Tagalog",
   "Русский", "Deutsch", "Nederlands", "Français", "Italiano", "Română", "Español", "English", "Advanced English", "العربية"];
 function conLangOrder(l){ const i = CON_LANG_ORDER.indexOf(l); return i<0 ? 100 + langOrder(l) : i; }
 
@@ -3438,7 +3441,8 @@ function prismOthersHtml(lang, hits){
 let prismPhr = null;                       // 言語 → [{n, t(語の並び), c(空白なし), info}]
 const PRISM_NOSPACE = new Set(["ไทย", "中文"]);
 const PRISM_INSIDE_MAX = 3;
-function prismLang(lang){ return lang === "Advanced English" ? "English" : lang; }
+// 2026-12-28b: Tagalog は Prism の Filipino と同じ言語。戻すなら Tagalog の読み替えを消す(会話帳のページと🔺が出なくなる)
+function prismLang(lang){ return lang === "Advanced English" ? "English" : lang === "Tagalog" ? "Filipino" : lang; }
 function prismNorm(lang, s){
   lang = prismLang(lang);
   let t = String(s || "").normalize("NFC").toLowerCase().replace(/[’‘]/g, "'")
@@ -5738,7 +5742,7 @@ $("fileInput").onchange = e=>{
 const LANGCODE = {
   "English":"en", "Advanced English":"en", "中文":"zh-CN", "Italiano":"it", "Español":"es", "Français":"fr",
   "Deutsch":"de", "Türkçe":"tr", "العربية":"ar", "हिन्दी":"hi", "Bahasa Indonesia":"id",
-  "ไทย":"th", "Русский":"ru", "Nederlands":"nl", "Tiếng Việt":"vi", "Português":"pt", "한국어":"ko"
+  "ไทย":"th", "Русский":"ru", "Nederlands":"nl", "Tiếng Việt":"vi", "Português":"pt", "한국어":"ko", "Tagalog":"tl"
 };
 // 将来ここに {key:"memo", label:"自分のメモ"} や {key:"explain", label:"Claudeの解説"} を
 // 追加すれば、ポップアップに自動で入力欄が並ぶ(データ側は既に任意フィールドを保存できる)
