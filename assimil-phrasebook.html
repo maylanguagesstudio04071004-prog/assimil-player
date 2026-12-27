@@ -50,6 +50,13 @@ header .hlink{position:absolute; right:14px; top:calc(8px + env(safe-area-inset-
 }
 html.pwa header{padding-top:max(calc(14px + env(safe-area-inset-top)), 64px)}
 html.pwa header .hlink{top:max(calc(8px + env(safe-area-inset-top)), 58px)}
+/* 上の余白 --sat(2026-12-28d、Mayの「画像を開いていると、閉じるボタンが押しづらい」)。
+   env() が0を返すとき、画像の画面と◇・#の枠のボタンが時計の下に潜り、iPadOS がタップを取っていた。
+   見出しと同じ最低余白(50px)を、上に貼り付く画面にも使う。新しく全画面のものを作るときも env() ではなく --sat を使う。
+   戻すなら .pv-bar と #mapPanel の var(--sat) を env(safe-area-inset-top) に */
+:root{--sat:env(safe-area-inset-top, 0px)}
+@media (display-mode: standalone){ :root{--sat:max(env(safe-area-inset-top, 0px), 50px)} }
+html.pwa{--sat:max(env(safe-area-inset-top, 0px), 50px)}
 /* 右上の Player と歯車(2026-12-08e)。2つを並べるため、位置は入れ物 .hlinks が持つ */
 header .hlinks{position:absolute; right:14px; top:calc(8px + env(safe-area-inset-top)); display:flex; gap:8px; align-items:center}
 header .hlinks .hlink{position:static}
@@ -124,7 +131,7 @@ input,textarea,select{font-family:inherit}
 /* coverage map */
 #mapBack{position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:20; display:none}
 #mapPanel{position:fixed; left:50%; transform:translateX(-50%);
-  top:calc(12px + env(safe-area-inset-top)); max-height:calc(100vh - 24px - env(safe-area-inset-top));
+  top:calc(12px + var(--sat)); max-height:calc(100vh - 24px - var(--sat));
   width:min(calc(560px * var(--fs,1)), calc(100vw - 16px)); background:var(--card); border:1px solid var(--border);
   border-radius:16px; z-index:21; display:none; padding:14px; overflow-y:auto}
 .map-head{display:flex; align-items:center; gap:8px; margin-bottom:12px}
@@ -220,7 +227,16 @@ input,textarea,select{font-family:inherit}
 .dk-page{display:block; background:none; border:none; padding:2px 0; text-align:left;
   color:var(--accent); font-size:calc(12px * var(--fs,1)); text-decoration:underline; line-height:1.6}
 .page-view{position:fixed; inset:0; z-index:130; background:rgba(0,0,0,.92); display:flex; flex-direction:column}
-.page-view .pv-bar{display:flex; align-items:center; gap:8px; padding:calc(10px + env(safe-area-inset-top)) 12px 10px; color:#fff}
+.page-view .pv-bar{display:flex; align-items:center; gap:8px; padding:calc(10px + var(--sat)) 12px 10px; color:#fff}
+.page-view .pv-bar button{flex:none; white-space:nowrap}
+.page-view .pv-bar .pv-close{min-height:44px; padding:8px 18px}
+/* iPhone の幅では1段に入らず字が縦に折れるので、題と「閉じる」を上の段、道具を下の段に(2026-12-28d) */
+@media (max-width:600px){
+  .page-view .pv-bar{flex-wrap:wrap}
+  .page-view .pv-bar .pv-cap{flex:1 1 calc(100% - 130px * var(--fs,1))}
+  .page-view .pv-bar button{order:2}
+  .page-view .pv-bar .pv-close{order:1}
+}
 .page-view .pv-cap{flex:1; font-size:calc(13px * var(--fs,1)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .page-view .pv-bar button{font-size:calc(15px * var(--fs,1)); padding:8px 14px; border-radius:10px; background:rgba(255,255,255,.15); color:#fff}
 .page-view .pv-scroll{flex:1; overflow:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y pinch-zoom}
@@ -906,7 +922,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-28c";
+const BUILD = "2026-12-28d";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
