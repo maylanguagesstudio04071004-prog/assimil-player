@@ -925,7 +925,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-29a";
+const BUILD = "2026-12-29b";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -1671,6 +1671,7 @@ function normOccRec(o){
   if(o.tokenIndex != null && o.tokenIndex !== "") rec.tokenIndex = Number(o.tokenIndex);
   if(o.start != null && o.start !== "") rec.start = Number(o.start);
   if(o.end != null && o.end !== "") rec.end = Number(o.end);
+  if(o.roman) rec.roman = String(o.roman);   // 本文の行に無い文(メモ欄に移したことわざ)の読み(2026-12-29b)
   if(rec.text) rec.normalizedText = o.normalizedText ? String(o.normalizedText) : normAr(rec.text);
   return rec;
 }
@@ -2146,7 +2147,7 @@ function openRootDetail(r){
   ["word","title","phrase"].forEach(t=>db.notes.forEach(n=>{   // 後に入れたほうが勝つ(本文の行 > 題 > 単語)
     if(n.lang===r.lang && (n.type||"phrase")===t && String(n.roman||"").trim()) occRm.set(n.lesson + "\n" + n.text, n.roman);
   }));
-  const occRoman = o=>occRm.get(o.lesson + "\n" + o.text) || "";
+  const occRoman = o=>occRm.get(o.lesson + "\n" + o.text) || o.roman || "";
   words.forEach((w,wi)=>{
     html += '<div class="card"><div style="font-size:calc(20px * var(--fs,1)); font-weight:600; unicode-bidi:plaintext">'
       + esc(w.lemma)
