@@ -397,7 +397,10 @@ input,textarea,select{font-family:inherit}
 /* 語根の子音のローマ字(2026-10-13)。アラビア文字の右→左の中でも、左→右で k-t-b と並ぶように isolate */
 .rroman{font-size:calc(14px * var(--fs,1)); color:var(--sub); direction:ltr; unicode-bidi:isolate; letter-spacing:.03em}
 .rform{margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--bg); border:1px solid var(--border)}
-.rform-head{margin-bottom:6px}
+.rform-head{margin-bottom:6px; display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 10px}
+.rform-r{font-size:calc(13px * var(--fs,1)); color:var(--sub); font-style:italic; direction:ltr; unicode-bidi:isolate}
+/* 語形の説明(格・人称など)。語形の右に置き、課で形が違う語は1行ずつ(formNote の改行)。2026-12-29d */
+.rform-n{font-size:calc(12.5px * var(--fs,1)); line-height:1.6; white-space:pre-line; direction:ltr; unicode-bidi:isolate; overflow-wrap:anywhere; min-width:0}
 .rsurface{font-size:calc(18px * var(--fs,1)); font-weight:600; unicode-bidi:plaintext}
 .rocc{display:flex; gap:9px; width:100%; text-align:left; align-items:flex-start;
   padding:8px 0; border-top:1px solid var(--border); background:none; color:var(--text)}
@@ -406,6 +409,7 @@ input,textarea,select{font-family:inherit}
 .rocc-b{flex:1; min-width:0}
 .rocc-b .rocc-t{display:block}
 .rocc-r{display:block; margin-top:2px; font-size:calc(12.5px * var(--fs,1)); line-height:1.5; color:var(--sub); font-style:italic; direction:ltr; unicode-bidi:isolate; overflow-wrap:anywhere}
+.rocc-j{display:block; margin-top:2px; font-size:calc(12.5px * var(--fs,1)); line-height:1.55; overflow-wrap:anywhere}
 .phrase .txt .rtok, .lesson-title-txt .rtok{border-bottom:1px dashed var(--accent); cursor:pointer}
 /* forms */
 textarea{width:100%; min-height:120px; padding:11px; border:1px solid var(--border);
@@ -925,7 +929,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-29c";
+const BUILD = "2026-12-29d";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -2143,17 +2147,19 @@ function openRootDetail(r){
     (a.includeInRootStudy===false) - (b.includeInRootStudy===false));
   /* 出現箇所の文に読みを添える(2026-12-29a、Mayの依頼)。語根のデータには持たせず、本文・題の読み(訳メモの roman)を
      課と文の完全一致で引く。読みを直せばここも変わる。無いものは何も出さない。戻すなら occRoman の行と .rocc-b を外す */
-  const occRm = new Map();
+  const occRm = new Map(), occJ = new Map();   // occJ = 文の日本語訳(2026-12-29d、Mayの依頼)。引き方は読みと同じ。戻すなら occJ の行と .rocc-j を外す
   ["word","title","phrase"].forEach(t=>db.notes.forEach(n=>{   // 後に入れたほうが勝つ(本文の行 > 題 > 単語)
     if(n.lang===r.lang && (n.type||"phrase")===t && String(n.roman||"").trim()) occRm.set(n.lesson + "\n" + n.text, n.roman);
+    if(n.lang===r.lang && (n.type||"phrase")===t && String(n.ja||"").trim()) occJ.set(n.lesson + "\n" + n.text, n.ja);
   }));
   /* 本文の行に無い文(メモ欄に移したことわざ。亜L24・L29)は、メモの「【原文】読み(改行)訳」から引く(2026-12-29c)。
      読みを語根の記録に持たせる形(29b の o.roman)は、前の版で取り込むと落ちるのでやめて、こちらを主にした。戻すならこの forEach を消す */
   db.lessons.forEach(l=>{
     if(l.lang !== r.lang || !l.note) return;
-    for(const m of String(l.note).matchAll(/【([^】]+)】([^\n【]+)\n/g)){
+    for(const m of String(l.note).matchAll(/【([^】]+)】([^\n【]+)\n([^\n【]*)/g)){
       const k = l.lesson + "\n" + m[1], rm = m[2].trim();
       if(!occRm.has(k) && /[A-Za-z]/.test(rm) && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(rm)) occRm.set(k, rm);
+      if(!occJ.has(k) && String(m[3]||"").trim()) occJ.set(k, m[3].trim());
     }
   });
   const occRoman = o=>occRm.get(o.lesson + "\n" + o.text) || o.roman || "";
@@ -2171,17 +2177,17 @@ function openRootDetail(r){
           + esc(w.note) + '</div>' : "");
     (w.forms||[]).forEach((f,fi)=>{
       html += '<div class="rform"><div class="rform-head"><span class="rsurface">' + esc(f.surface) + '</span>'
-        + (f.surfaceRoman ? ' <span style="font-size:calc(13px * var(--fs,1)); color:var(--sub); font-style:italic">'
-            + esc(f.surfaceRoman) + '</span>' : "")
+        + (f.surfaceRoman ? '<span class="rform-r">' + esc(f.surfaceRoman) + '</span>' : "")
         + ((f.formFeatures||[]).length || f.formNote
-            ? '<div class="meta">' + esc([(f.formFeatures||[]).join(" / "), f.formNote].filter(Boolean).join(" · ")) + '</div>'
+            ? '<span class="rform-n">' + esc([(f.formFeatures||[]).join(" / "), f.formNote].filter(Boolean).join(" · ")) + '</span>'
             : "")
         + '</div>';
       (f.occurrences||[]).forEach((o,oi)=>{
         html += '<button class="rocc" data-w="' + wi + '" data-f="' + fi + '" data-o="' + oi + '">'
           + '<span class="rocc-l">L' + (o.lesson != null ? o.lesson : "?") + '</span>'
           + '<span class="rocc-b"><span class="rocc-t">' + esc(o.text || o.phraseId || "") + '</span>'
-          + (occRoman(o) ? '<span class="rocc-r">' + esc(occRoman(o)) + '</span>' : "") + '</span></button>';
+          + (occRoman(o) ? '<span class="rocc-r">' + esc(occRoman(o)) + '</span>' : "")
+          + (occJ.get(o.lesson + "\n" + o.text) ? '<span class="rocc-j">' + esc(occJ.get(o.lesson + "\n" + o.text)) + '</span>' : "") + '</span></button>';
       });
       if(!(f.occurrences||[]).length){
         html += '<div class="meta" style="padding:4px 0">出現箇所は未登録</div>';
