@@ -403,6 +403,9 @@ input,textarea,select{font-family:inherit}
   padding:8px 0; border-top:1px solid var(--border); background:none; color:var(--text)}
 .rocc-l{flex:none; font-size:calc(11.5px * var(--fs,1)); color:var(--sub); font-weight:700; padding-top:3px; min-width:32px}
 .rocc-t{font-size:calc(14.5px * var(--fs,1)); line-height:1.55; overflow-wrap:anywhere; unicode-bidi:plaintext}
+.rocc-b{flex:1; min-width:0}
+.rocc-b .rocc-t{display:block}
+.rocc-r{display:block; margin-top:2px; font-size:calc(12.5px * var(--fs,1)); line-height:1.5; color:var(--sub); font-style:italic; direction:ltr; unicode-bidi:isolate; overflow-wrap:anywhere}
 .phrase .txt .rtok, .lesson-title-txt .rtok{border-bottom:1px dashed var(--accent); cursor:pointer}
 /* forms */
 textarea{width:100%; min-height:120px; padding:11px; border:1px solid var(--border);
@@ -922,7 +925,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-28d";
+const BUILD = "2026-12-29a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -2137,6 +2140,13 @@ function openRootDetail(r){
     + '</div>';
   const words = (r.words||[]).slice().sort((a,b)=>
     (a.includeInRootStudy===false) - (b.includeInRootStudy===false));
+  /* 出現箇所の文に読みを添える(2026-12-29a、Mayの依頼)。語根のデータには持たせず、本文・題の読み(訳メモの roman)を
+     課と文の完全一致で引く。読みを直せばここも変わる。無いものは何も出さない。戻すなら occRoman の行と .rocc-b を外す */
+  const occRm = new Map();
+  ["word","title","phrase"].forEach(t=>db.notes.forEach(n=>{   // 後に入れたほうが勝つ(本文の行 > 題 > 単語)
+    if(n.lang===r.lang && (n.type||"phrase")===t && String(n.roman||"").trim()) occRm.set(n.lesson + "\n" + n.text, n.roman);
+  }));
+  const occRoman = o=>occRm.get(o.lesson + "\n" + o.text) || "";
   words.forEach((w,wi)=>{
     html += '<div class="card"><div style="font-size:calc(20px * var(--fs,1)); font-weight:600; unicode-bidi:plaintext">'
       + esc(w.lemma)
@@ -2160,7 +2170,8 @@ function openRootDetail(r){
       (f.occurrences||[]).forEach((o,oi)=>{
         html += '<button class="rocc" data-w="' + wi + '" data-f="' + fi + '" data-o="' + oi + '">'
           + '<span class="rocc-l">L' + (o.lesson != null ? o.lesson : "?") + '</span>'
-          + '<span class="rocc-t">' + esc(o.text || o.phraseId || "") + '</span></button>';
+          + '<span class="rocc-b"><span class="rocc-t">' + esc(o.text || o.phraseId || "") + '</span>'
+          + (occRoman(o) ? '<span class="rocc-r">' + esc(occRoman(o)) + '</span>' : "") + '</span></button>';
       });
       if(!(f.occurrences||[]).length){
         html += '<div class="meta" style="padding:4px 0">出現箇所は未登録</div>';
