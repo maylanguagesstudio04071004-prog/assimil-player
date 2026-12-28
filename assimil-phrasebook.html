@@ -925,7 +925,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-29b";
+const BUILD = "2026-12-29c";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -2147,6 +2147,15 @@ function openRootDetail(r){
   ["word","title","phrase"].forEach(t=>db.notes.forEach(n=>{   // 後に入れたほうが勝つ(本文の行 > 題 > 単語)
     if(n.lang===r.lang && (n.type||"phrase")===t && String(n.roman||"").trim()) occRm.set(n.lesson + "\n" + n.text, n.roman);
   }));
+  /* 本文の行に無い文(メモ欄に移したことわざ。亜L24・L29)は、メモの「【原文】読み(改行)訳」から引く(2026-12-29c)。
+     読みを語根の記録に持たせる形(29b の o.roman)は、前の版で取り込むと落ちるのでやめて、こちらを主にした。戻すならこの forEach を消す */
+  db.lessons.forEach(l=>{
+    if(l.lang !== r.lang || !l.note) return;
+    for(const m of String(l.note).matchAll(/【([^】]+)】([^\n【]+)\n/g)){
+      const k = l.lesson + "\n" + m[1], rm = m[2].trim();
+      if(!occRm.has(k) && /[A-Za-z]/.test(rm) && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(rm)) occRm.set(k, rm);
+    }
+  });
   const occRoman = o=>occRm.get(o.lesson + "\n" + o.text) || o.roman || "";
   words.forEach((w,wi)=>{
     html += '<div class="card"><div style="font-size:calc(20px * var(--fs,1)); font-weight:600; unicode-bidi:plaintext">'
