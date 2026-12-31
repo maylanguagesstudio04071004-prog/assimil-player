@@ -929,7 +929,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2026-12-29d";
+const BUILD = "2027-01-01a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -5771,12 +5771,52 @@ $("exportBtn").onclick = ()=>{
   a.click();
   URL.revokeObjectURL(a.href);
 };
+/* 書き出しファイル(全部入りの控え)を読み込む前の確認(2027-01-01、Mayの依頼)。
+   2026-12-31、納品ファイルのつもりで30分前の書き出しを読み込み、直した文法や読みが黙って古いものに戻った。
+   件数はほとんど変わらないので、減りすぎの見張り(syncShrink)にもかからなかった。
+   Claudeの納品ファイルには savedAt が無く、レッスンも数課なので聞かない。この端末がほぼ空(引っ越し・復旧)のときも聞かない。
+   戻すなら fileInput の onload の askFullExport の呼び出しを外す */
+function isFullExport(data){
+  if(!data || Array.isArray(data) || !Array.isArray(data.lessons)) return false;
+  const n = data.lessons.length, m = Array.isArray(data.notes) ? data.notes.length : 0;
+  return (Number(data.savedAt) > 0 && n >= 30) || (n >= 200 && m >= 1000);
+}
+function askFullExport(raw, name){
+  let data = null;
+  try{ data = JSON.parse(raw); }catch(e){ return Promise.resolve(true); }   // 読めないときの知らせは importData が出す
+  if(!isFullExport(data) || (db.lessons || []).length < 30) return Promise.resolve(true);
+  const at = Number(data.savedAt) || 0, here = Number(db.savedAt) || 0, old = !at || at < here;
+  return new Promise(res=>{
+    const w = document.createElement("div");
+    w.className = "sync-ask";
+    w.innerHTML = '<div class="box"><h3></h3><div class="sa-msg" style="white-space:pre-line"></div>'
+      + '<button class="btn sa-no">読み込まない</button><button class="btn soft sa-yes"></button></div>';
+    w.querySelector("h3").textContent = old ? "古い控えを読み込もうとしています" : "書き出しファイルを読み込もうとしています";
+    w.querySelector(".sa-msg").textContent = "「" + (name || "このファイル") + "」は、"
+      + (at ? syncStamp(at) + " の時点の" : "") + "全部入りの控え(書き出しファイル)です。\n"
+      + (old ? "いまの記録(" + syncStamp(here) + ")より古いので、読み込むと、そのあとに直した訳・文法・辞書・読みが古いものに戻ります。"
+             : "いまの記録(" + syncStamp(here) + ")と同じ項目は、控えの中身に置き換わります。")
+      + "\n\nClaudeが作ったファイルを読み込むつもりだったときは、「読み込まない」を押して選び直してください。";
+    const yes = w.querySelector(".sa-yes");
+    yes.textContent = old ? "それでも、この古い控えを読み込む" : "この控えを読み込む";
+    const done = v=>{ w.remove(); res(v); };
+    w.querySelector(".sa-no").onclick = ()=>done(false);
+    yes.onclick = ()=>done(true);
+    document.body.appendChild(w);
+  });
+}
 $("fileImportBtn").onclick = ()=>$("fileInput").click();
 $("fileInput").onchange = e=>{
   const f = e.target.files[0];
   if(!f) return;
   const r = new FileReader();
-  r.onload = ()=>{ importData(r.result, $("settingsMsg")); renderLangs(); };
+  r.onload = async ()=>{
+    if(!(await askFullExport(r.result, f.name))){
+      const m = $("settingsMsg"); m.textContent = "読み込みをやめました。記録は変わっていません。"; m.className = "msg";
+      return;
+    }
+    importData(r.result, $("settingsMsg")); renderLangs();
+  };
   r.readAsText(f);
   e.target.value = "";
 };
