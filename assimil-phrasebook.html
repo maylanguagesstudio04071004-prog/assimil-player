@@ -115,7 +115,9 @@ input,textarea,select{font-family:inherit}
 /* ✦ だけでは何のボタンか分かりにくいので文字を付けた(2027-01-02a、Mayの依頼)。文字を大きくして並びきらないときは2段になる。
    戻すなら .obs-btn を flex:none; width:56px にし、wordFormBtn の文字を ✦ だけにする */
 .lesson-foot #editBtn{flex:1 1 auto; width:auto; white-space:nowrap}
-.lesson-foot .obs-btn{flex:1 1 auto; width:auto; padding:12px 10px; font-size:calc(15px * var(--fs,1)); white-space:nowrap}
+/* 02b: 大きすぎるとのことで、横幅を前(02a)の約2/3に(Mayの依頼)。高さは隣の編集ボタンにそろえる */
+.lesson-foot .obs-btn{flex:0 0 auto; width:31%; min-width:max-content; padding:12px 8px; font-size:calc(13px * var(--fs,1)); white-space:nowrap}
+@media (max-width:480px){ .lesson-foot .obs-btn{padding:12px 4px; font-size:calc(11px * var(--fs,1))} }
 .result .txt{white-space:pre-wrap}
 .compare-btn{width:100%; margin-top:12px; padding:10px; border-radius:10px;
   background:var(--bg); border:1px solid var(--border); color:var(--text); font-size:calc(14px * var(--fs,1)); font-weight:600}
@@ -931,7 +933,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2027-01-02a";
+const BUILD = "2027-01-02b";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
