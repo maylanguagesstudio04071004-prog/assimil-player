@@ -111,9 +111,11 @@ input,textarea,select{font-family:inherit}
   color:var(--accent); font-size:calc(19px * var(--fs,1)); border:1px solid transparent}
 /* #lessonActions は2026-09-21cに撤去。戻したときのために残す */
 #lessonActions .obs-btn{flex:none; width:64px; padding:12px 0}
-.lesson-foot{display:flex; gap:8px; margin-top:10px; align-items:stretch}
-.lesson-foot #editBtn{flex:1}
-.lesson-foot .obs-btn{flex:none; width:56px}
+.lesson-foot{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:stretch}
+/* ✦ だけでは何のボタンか分かりにくいので文字を付けた(2027-01-02a、Mayの依頼)。文字を大きくして並びきらないときは2段になる。
+   戻すなら .obs-btn を flex:none; width:56px にし、wordFormBtn の文字を ✦ だけにする */
+.lesson-foot #editBtn{flex:1 1 auto; width:auto; white-space:nowrap}
+.lesson-foot .obs-btn{flex:1 1 auto; width:auto; padding:12px 10px; font-size:calc(15px * var(--fs,1)); white-space:nowrap}
 .result .txt{white-space:pre-wrap}
 .compare-btn{width:100%; margin-top:12px; padding:10px; border-radius:10px;
   background:var(--bg); border:1px solid var(--border); color:var(--text); font-size:calc(14px * var(--fs,1)); font-weight:600}
@@ -612,7 +614,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
   </div>
   <div id="content"></div>
   <div class="lesson-foot">
-    <button class="obs-btn" id="wordFormBtn" style="display:none" title="この言語のキモ">✦</button>
+    <button class="obs-btn" id="wordFormBtn" style="display:none" title="この言語のキモ">✦ この言語のキモ</button>
     <button class="btn soft" id="editBtn">このレッスンを編集</button>
   </div>
 </section>
@@ -929,7 +931,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2027-01-01a";
+const BUILD = "2027-01-02a";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
