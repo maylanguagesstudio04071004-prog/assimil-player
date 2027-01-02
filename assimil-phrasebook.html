@@ -946,7 +946,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2027-01-02e";
+const BUILD = "2027-01-02f";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -3639,7 +3639,10 @@ function prismIndex(){
   })();
   return prismLoading;
 }
-function prismHits(lang, w){ return prismIdx ? (prismIdx.get(prismKey(lang, w)) || []) : []; }
+function prismHits(lang, w){
+  const hs = prismIdx ? (prismIdx.get(prismKey(lang, w)) || []) : [];
+  return lang === AR_LANG && hs.length && arSkip(w) ? hs.filter(h=>!isArDk(h.page)) : hs;   // 綴りだけ同じ別の語に🔺を付けない(2027-01-02f)
+}
 /* 見出し語(2026-11-30、Mayの「単語/フレーズで出せる画像、もっとあるのでは」)。
    会話帳の照合は綴りが同じときだけなので、活用形・複数形・女性形(читаешь・glaza・arbeite・ताज़े …)は本のページが出なかった。
    単語の訳の記録(notes, type:"word")に base(会話帳の見出し語。2つ以上は / で区切る)を付けた語は、
@@ -3976,11 +3979,16 @@ function popFit(host){
    (ほかの言語のDKは今までどおり文字のリンク)。ページを足せば、Prism の側の更新だけで増える。
    亜の語は前に و・ف・ب・ل・ك・ال、後ろに ي・ك・ه・نا などが付くので、外した形でも引く。
    外すと別の語に当たる(باب 扉 → أب 父、أن → الآن 今)ので、綴りが同じとき以外は Atlas の訳とDKの訳に
-   同じ漢字などが1つも無ければ捨てる。أم は母音記号なしだと「または」と「母」が同じ綴りで、本文では全部「または」なので引かない。
+   同じ漢字などが1つも無ければ捨てる。綴りが同じでも別の語は arSkip で引かない(02f)。أم は本文では全部「または」で「母」ではない。مَنْ は「誰」で مِنْ「〜から」ではない。
+   رفيعة は本文(L69)では「高尚な」で、本の「薄い」ではない。見つけたらここに足す。
    戻すなら AR_DK を "" にする */
 const AR_LANG = "العربية", AR_DK = "dk-ar/";
 const isArDk = pg=>!!AR_DK && String(pg || "").startsWith(AR_DK);
 let arIdx = null;
+function arSkip(word){
+  const w = String(word || "").normalize("NFC");
+  return ["ام", "رفيعة"].includes(arNorm(w)) || /^[وف]?\u064E?م\u064Eن/.test(w) && arNorm(w).replace(/^[وف]/, "") === "من";
+}
 function arNorm(s){ return prismNorm(AR_LANG, s).replace(/[\u0670،؛؟]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/\s+/g, " ").trim(); }
 function arKeys(ja){
   const t = String(ja || "").replace(/[〜~～]さん/g, "氏").replace(/婦人/g, "女性");
@@ -4025,7 +4033,7 @@ function arForms(w){
 // アラビア語の語 → DKの載っている語 {k, hits}。無ければ null
 function arFind(word){
   const ix = arIndex(), w = arNorm(word), raw = prismNorm(AR_LANG, word);
-  if(!w || w === "ام") return null;
+  if(!w || arSkip(word)) return null;
   const mine = arKeys(ix.ja.get(w));
   for(const f of arForms(w)){
     const hs = (ix.dk.get(f) || []).filter(h=>h.n === raw || [...arKeys(h.ja)].some(x=>mine.has(x)));
@@ -4193,6 +4201,8 @@ function lessonPagesCard(frag, L){
       b.dataset.file = x.f;
       b.onclick = ()=>pageViewer(x.f, x.cap);
       d.querySelector(".lp-words").textContent = x.words.slice(0, 4).join("・") + (x.words.length > 4 ? " ほか" + (x.words.length - 4) + "語" : "");
+      if(L.lang === AR_LANG && x.words.length > 4)   // 右から左の行に日本語が混ざると順が崩れるので、別の行に
+        d.querySelector(".lp-words").innerHTML = "<bdi>" + esc(x.words.slice(0, 4).join("・")) + '</bdi><div dir="ltr">ほか' + (x.words.length - 4) + "語</div>";
       row.appendChild(d);
     });
     c.style.display = "";
