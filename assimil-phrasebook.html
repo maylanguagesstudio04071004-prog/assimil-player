@@ -946,7 +946,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2027-01-02g";
+const BUILD = "2027-01-02h";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -3986,6 +3986,10 @@ function popFit(host){
 const AR_LANG = "العربية", AR_DK = "dk-ar/";
 const isArDk = pg=>!!AR_DK && String(pg || "").startsWith(AR_DK);
 const AR_NO = new Set(["ظهر", "كريم"]);
+/* ページの見出し(2027-01-02h、Mayの「ぜひお願いします」)。見出しの「ホテル」「家」は Prism に語として入っていないので、
+   本文に ホテル・家 が出てもそのページが選ばれなかった。بيت は見出しの منزل と同じ「家」で、本文ではこちらが多い。
+   🔺には数えない(arIndex の中だけ)。戻すなら空の配列に */
+const AR_HEAD = [["hotel", "فندق", "ホテル"], ["house", "منزل", "家"], ["house", "بيت", "家"]];
 let arIdx = null;
 function arSkip(word){
   const w = String(word || "").normalize("NFC");
@@ -4008,6 +4012,10 @@ function arIndex(){
       put(arNorm(n), o);
       if(/^ال.{2,}/.test(arNorm(n)) && !/ /.test(n)) put(arNorm(n).slice(2), o);
     });
+  });
+  AR_HEAD.forEach(([en, n, t])=>{   // 見出しのある1枚目の写真にするため、そのページの最初の語の写真を借りる
+    const first = [...dk.values()].flat().filter(h=>h.srcId && h.page.startsWith(AR_DK + en + " /")).sort((a, b)=>a.srcId < b.srcId ? -1 : 1)[0];
+    if(first) put(arNorm(n), Object.assign({}, first, {base: n, n, term: n, ja: t}));
   });
   const addJa = x=>{ if(x.lang === AR_LANG && x.ja){ const k = arNorm(x.text); ja.set(k, (ja.get(k) || "") + "・" + x.ja); } };
   (db.dict || []).forEach(addJa);
