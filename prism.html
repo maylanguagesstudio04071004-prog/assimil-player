@@ -407,7 +407,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2026-12-24a";
+const BUILD = "2027-01-02a";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -452,8 +452,9 @@ const THEME_GROUPS = [
   {name:"身のまわり", note:"", themes:["色・買い物","街歩き/散歩","食事","飲物・果物","家の中","トラブル","余暇","生き物"]},
   {name:"人と話す",   note:"", themes:["あいさつ","自己紹介","呼びかけ","人間関係","激動の中国","韓国の文化・社会","ことわざ","Useful Phrases"]},   // ことわざ=泰 p.82–83（Atlasの◇と同名）。言い回しのタブから移した(2026-12-14f、Mayの依頼)
   /* 丁寧さ はタイ語の「です・ます」(ครับ/ค่ะ)から。**Atlasの◇「丁寧さ」と同じ名前なので相互リンクが出る**
-     仏西伊の比較カード は教本の比較カード9枚(2026-12-01)。名詞の性・冠詞・形容詞の位置・活用など文法の比較 */
-  {name:"語のはたらき", note:"", themes:["形容詞","動詞・疑問詞","助詞・位置・反対語","丁寧さ","仏西伊の比較カード"]},
+     仏西伊の比較カード は教本の比較カード9枚(2026-12-01)。名詞の性・冠詞・形容詞の位置・活用など文法の比較
+     発音 はイギリスの本(2027-01-02。イギリス英語 p.20–21・イギリスなまり p.22–23)。容認発音と地方のなまり。他の本に寄せ先が無い */
+  {name:"語のはたらき", note:"", themes:["形容詞","動詞・疑問詞","助詞・位置・反対語","丁寧さ","仏西伊の比較カード","発音"]},
   /* DKの巻末（Useful Phrases）。場面ごとの言い回しで、他のテーマとは粒が違う(2026-09-13) */
   {name:"まとまった言い回し",
    /* 2026-12-14g Mayの依頼で分解した。Useful Phrases は「人と話す」、助詞・位置・反対語 は「語のはたらき」へ。
@@ -1209,7 +1210,8 @@ function riftMany(){
    この値は、元の試作（Pythonの difflib）の判定と471組中471組で一致する。 */
 const SOUND_LATIN = ["English","Español","Français","Italiano","Deutsch","Türkçe",
                      "Bahasa Indonesia","Nederlands","Tiếng Việt",
-                     "Română"];   /* 2026-12-24。読みを付けない言語なので原語で比べる（西・伊・尼と同じ） */
+                     "Română",    /* 2026-12-24。読みを付けない言語なので原語で比べる（西・伊・尼と同じ） */
+                     "Català"];   /* 2027-01-02。スペインの本 p.29 のカタルーニャ語の欄。読みを写していないので原語で比べる */
 function soundForm(e){
   if(e.status !== "present") return "";
   let f = SOUND_LATIN.includes(e.lang) ? (e.term||"") : (e.reading||"");
