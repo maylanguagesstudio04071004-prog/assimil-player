@@ -237,6 +237,11 @@ input,textarea,select{font-family:inherit}
 .tr-pop .page-float.pt-n2, .tr-pop .page-float.pt-n3{float:none; width:100%; margin:2px 0 8px}
 .tr-pop .page-float .pt{aspect-ratio:3/4}
 .tr-pop .page-float.pt-n2 .pt{width:calc((100% - 6px) / 2 * .8) !important}
+/* 課の下の「この課に出てくる本のページ」(2027-01-02d)。最大3枚を横に並べ、下に本文の語を書く */
+.lp-row{display:flex; gap:10px; align-items:flex-start; margin-top:4px}
+.lp-item{flex:1 1 0; min-width:0; max-width:220px}
+.lp-item .pt{width:100%; height:auto; aspect-ratio:2/3}
+.lp-words{font-size:calc(12px * var(--fs,1)); color:var(--sub); line-height:1.5; margin-top:5px; overflow-wrap:anywhere}
 /* 拡大の画面は単語の窓(z-index 999)より上に出す。前は130(2027-01-02c) */
 .page-view{position:fixed; inset:0; z-index:1100; background:rgba(0,0,0,.92); display:flex; flex-direction:column}
 .page-view .pv-bar{display:flex; align-items:center; gap:8px; padding:calc(10px + var(--sat)) 12px 10px; color:#fff}
@@ -941,7 +946,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2027-01-02c";
+const BUILD = "2027-01-02d";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -3987,6 +3992,135 @@ function prismInsideHtml(lang, inside){
   return "会話帳の言い回しの中では<br>" + lines.slice(0, 3).join("<br>")
     + (lines.length > 3 ? "<br>ほか" + (lines.length - 3) + "件" : "");
 }
+/* ---------- この課に出てくる本のページ(2027-01-02d、Mayの依頼「課の下に画像を並べる案も」) ----------
+   本文と題の語(登録していなくてもよい)で『旅の指さし会話帳』を引き、いちばん合うページを最大3枚、課の下に並べる。
+   ・長い言い回しから順に当てる(cómo te llamas → llamas ではなく言い回しのページ)
+   ・どの課にも出る語(tu・a・sei …)は数えない。その言語の課のうち何課に出るかで重みを付け、よく出る語ほど軽くする
+     重みは2乗して、その課にしか出ない語(compleanno)を、あちこちに出る動詞(parlare・fare)の寄せ集めより先にする。課に登録した単語は1.5倍
+   ・数字だけの語は数えない(数字のページばかりになるため)
+   ・2枚目からは、前の画像で使った語を除いて選ぶ(同じ語で何枚も出さない)
+   どの語で選んだかを画像の下に書く(綴りが同じ別の意味の語で選ばれることがあり、見て分かるように)。
+   画像は画面に近づいてから読む。大きい画像の先取りはしない(課をめくるだけで通信が増えるため)。
+   会話帳の無い言語(亜)・鍵の無い端末では何も出ない。戻すなら lessonCards の lessonPagesCard の行を消す */
+const LP_MAX = 3, LP_CUT = 0.35, LP_MIN = 0.25;
+const LP_NUM = /^[0-9０-９,，.〜~–\-\/ ()（）時分日月年回番目個人歳つ]+$/;
+const lpCache = new Map();
+function lpHits(lang, k, base){
+  const get = x=>(prismIdx.get(prismLang(lang) + "\u0001" + x) || []).filter(h=>/^sashi-/.test(h.page || ""));
+  const a = get(k);
+  return a.length || !base.has(k) ? a : base.get(k).flatMap(get);
+}
+// 本文から会話帳にある語・言い回しを拾う。[{k: そろえた綴り, s: 本文での綴り}]
+function lpGrams(lang, text, base){
+  const out = [], zh = prismLang(lang) === "中文", th = PRISM_NOSPACE.has(prismLang(lang)) && !zh;
+  String(text || "").split(/[.!?,;:…。！？、，"«»“”()（）\n]+/).forEach(seg=>{
+    if(zh){
+      const c = seg.replace(/\s/g, "");
+      for(let i = 0; i < c.length;){
+        let n = 0;
+        for(let k = 5; k >= 2 && !n; k--){ const g = c.slice(i, i + k); if(g.length === k && lpHits(lang, g, base).length){ out.push({k: g, s: g}); n = k; } }
+        i += n || 1;
+      }
+      return;
+    }
+    const t = prismNorm(lang, "x " + seg).split(" ").slice(1).filter(Boolean);   // 頭の x は、文の初めの冠詞を落とさせないため
+    const raw = seg.trim().split(/\s+/).filter(Boolean), same = raw.length === t.length;
+    for(let i = 0; i < t.length;){
+      let n = 0;
+      for(let k = Math.min(4, t.length - i); k >= 1 && !n; k--){
+        const g = t.slice(i, i + k).join(th ? "" : " ");
+        if(lpHits(lang, g, base).length){ out.push({k: g, s: same ? raw.slice(i, i + k).join(" ") : g}); n = k; }
+      }
+      if(!n){   // l'école・c'est のように、' の後ろだけが載っている語
+        const m = t[i].match(/^[^']{1,3}'(.+)$/);
+        if(m && lpHits(lang, m[1], base).length) out.push({k: m[1], s: same ? raw[i].replace(/^[^'’]{1,3}['’]/, "") : m[1]});
+      }
+      i += n || 1;
+    }
+  });
+  return out;
+}
+const lpText = L=>[L.title || ""].concat(L.phrases || []).join("\n");
+// その言語の全課で、語が何課に出るか。言語ごとに1回だけ数える
+function lpStat(lang){
+  const Ls = db.lessons.filter(x=>x.lang === lang), sig = Ls.length + "/" + db.notes.length;
+  const c = lpCache.get(lang);
+  if(c && c.sig === sig) return c;
+  const base = new Map();
+  db.notes.forEach(n=>{ if(n.lang === lang && n.type === "word" && n.base)
+    base.set(prismNorm(lang, n.text), String(n.base).split("/").map(x=>prismNorm(lang, x)).filter(Boolean)); });
+  const df = new Map();
+  Ls.forEach(L=>new Set(lpGrams(lang, lpText(L), base).map(g=>g.k)).forEach(k=>df.set(k, (df.get(k) || 0) + 1)));
+  const o = {sig, base, df, n: Math.max(Ls.length, 2)};
+  lpCache.set(lang, o);
+  return o;
+}
+function lessonPagePicks(L, idx){
+  if(!prismIdx || !(prismPhr.get(prismLang(L.lang)) || []).length) return [];
+  const st = lpStat(L.lang), pages = new Map(), seen = new Set(), reg = new Set((L.words || []).map(w=>prismNorm(L.lang, w)));
+  lpGrams(L.lang, lpText(L), st.base).forEach(g=>{
+    if(seen.has(g.k)) return;
+    seen.add(g.k);
+    const hs = lpHits(L.lang, g.k, st.base);
+    if(hs.every(h=>LP_NUM.test(h.ja || ""))) return;
+    const w = Math.log(st.n / (st.df.get(g.k) || 1)) / Math.log(st.n);   // 1=この課だけ、0=全部の課
+    if(w < LP_CUT) return;
+    const pt = w * w * (reg.has(g.k) ? 1.5 : 1);
+    const fs = new Map();
+    hs.forEach(h=>((h.srcId && idx["@" + h.srcId]) || idx[h.page] || []).forEach(f=>{ if(!fs.has(f)) fs.set(f, h); }));
+    if(!fs.size || fs.size > 3) return;
+    fs.forEach((h, f)=>{
+      const p = pages.get(f) || {f, cap: h.src + " ・ " + String(h.page).split("/").slice(1).join("/"), ws: []};
+      p.ws.push({k: g.k, s: g.s, w: pt / (1 + 0.3 * (fs.size - 1))});
+      pages.set(f, p);
+    });
+  });
+  const out = [], used = new Set(), left = [...pages.values()];
+  while(left.length && out.length < LP_MAX){
+    left.forEach(p=>{ p.now = p.ws.filter(x=>!used.has(x.k)); p.sc = p.now.reduce((a, x)=>a + x.w, 0); });
+    left.sort((a, b)=>b.sc - a.sc || (a.f < b.f ? -1 : 1));
+    const p = left.shift();
+    if(p.sc < LP_MIN) break;
+    p.ws.forEach(x=>used.add(x.k));
+    out.push({f: p.f, cap: p.cap, words: p.now.sort((a, b)=>b.w - a.w).map(x=>x.s)});
+  }
+  return out;
+}
+function lessonPagesCard(frag, L){
+  if(!syncOn()) return;
+  const c = document.createElement("div");
+  c.className = "card";
+  c.style.display = "none";
+  frag.appendChild(c);
+  prismIndex().then(()=>pageIndex()).then(idx=>{
+    if(!idx || !c.isConnected) return;
+    const picks = lessonPagePicks(L, idx);
+    if(!picks.length){ c.remove(); return; }
+    c.innerHTML = '<h2>この課に出てくる本のページ</h2><div class="page-thumbs lp-row"></div><div class="hint">押すと拡大。画像の下は、本文に出てくる語です</div>';
+    const row = c.querySelector(".lp-row");
+    picks.forEach(x=>{
+      const d = document.createElement("div");
+      d.className = "lp-item";
+      d.innerHTML = '<button class="pt"><span class="pt-wait">写真…</span></button><div class="lp-words" dir="auto"></div>';
+      const b = d.querySelector(".pt");
+      b.title = x.cap;
+      b.dataset.file = x.f;
+      b.onclick = ()=>pageViewer(x.f, x.cap);
+      d.querySelector(".lp-words").textContent = x.words.slice(0, 4).join("・") + (x.words.length > 4 ? " ほか" + (x.words.length - 4) + "語" : "");
+      row.appendChild(d);
+    });
+    c.style.display = "";
+    const load = ()=>row.querySelectorAll(".pt").forEach(b=>pageImageURL("pages/small/" + b.dataset.file).then(u=>{
+      b.innerHTML = '<img alt="">';
+      const im = b.querySelector("img");
+      im.onload = ()=>{ if(im.naturalWidth) b.style.aspectRatio = im.naturalWidth + "/" + im.naturalHeight; paintThumbInk(b, b.dataset.file); };
+      im.src = u;
+    }).catch(()=>{ b.innerHTML = '<span class="pt-wait">写真を読めません</span>'; }));
+    if(!("IntersectionObserver" in window)){ load(); return; }
+    const io = new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ io.disconnect(); load(); } }, {rootMargin: "400px"});
+    io.observe(c);
+  }).catch(()=>{ c.remove(); });
+}
 function prismStudyDecor(card, lang, word, detail){
   const mark = ()=>{
     if(!card.isConnected || !prismHits(lang, word).length) return;
@@ -4209,6 +4343,7 @@ function lessonCards(L, withLangTitle){
     c.innerHTML = '<h2>メモ</h2><div class="lesson-note">' + esc(L.note) + '</div>';
     frag.appendChild(c);
   }
+  if(!withLangTitle) lessonPagesCard(frag, L);   // この課に出てくる本のページ(2027-01-02d)
   return frag;
 }
 function renderLesson(){
