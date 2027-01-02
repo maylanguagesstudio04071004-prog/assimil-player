@@ -946,7 +946,7 @@ pre{background:var(--bg); border:1px solid var(--border); border-radius:12px; pa
 "use strict";
 // このファイルを直すたびに上げる。設定→保存の状態 に出るので、
 // スマホ側が新しいファイルを受け取れているかを一目で確認できる(2026-08-15)
-const BUILD = "2027-01-02d";
+const BUILD = "2027-01-02e";
 const KEY = "phrasebook.v3";
 const $ = id => document.getElementById(id);
 
@@ -3927,7 +3927,7 @@ function pageThumbs(host, hits){
     /* 2026-11-22: Kindle版で取り直した本は、語が載っている1ページの画像がある(index の "@<srcId>")。
        あればそれだけを出し、無ければ今までどおり見開きの写真。戻すなら idx["@" + …] の分を外す */
     hits.forEach(h=>{
-      const isDK = String(h.page || "").startsWith("dk-");
+      const isDK = String(h.page || "").startsWith("dk-") && !isArDk(h.page);   // 亜だけはDKも画像で(2027-01-02e)
       ((h.srcId && idx["@" + h.srcId]) || idx[h.page] || []).forEach(f=>{
         if(seen.has(f)) return;
         seen.add(f);
@@ -3971,8 +3971,75 @@ function popFit(host){
   if(trPopRect && trPop && trPop.style.display === "block" && trPop.contains(host)) placeTrPop(trPopRect);
 }
 /* カードと単語の窓で同じ引き方・同じ書き方にする(2027-01-02c。それまで prismStudyDecor の中に書いてあったものを出した) */
+/* ---------- アラビア語だけ、DKのページを画像で出す(2027-01-02e、Mayの依頼) ----------
+   会話帳の無いアラビア語では、DK『アラビア語・英語 図解辞書』のページを会話帳と同じように画像で出す
+   (ほかの言語のDKは今までどおり文字のリンク)。ページを足せば、Prism の側の更新だけで増える。
+   亜の語は前に و・ف・ب・ل・ك・ال、後ろに ي・ك・ه・نا などが付くので、外した形でも引く。
+   外すと別の語に当たる(باب 扉 → أب 父、أن → الآن 今)ので、綴りが同じとき以外は Atlas の訳とDKの訳に
+   同じ漢字などが1つも無ければ捨てる。أم は母音記号なしだと「または」と「母」が同じ綴りで、本文では全部「または」なので引かない。
+   戻すなら AR_DK を "" にする */
+const AR_LANG = "العربية", AR_DK = "dk-ar/";
+const isArDk = pg=>!!AR_DK && String(pg || "").startsWith(AR_DK);
+let arIdx = null;
+function arNorm(s){ return prismNorm(AR_LANG, s).replace(/[\u0670،؛؟]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/\s+/g, " ").trim(); }
+function arKeys(ja){
+  const t = String(ja || "").replace(/[〜~～]さん/g, "氏").replace(/婦人/g, "女性");
+  return new Set([...(t.match(/[一-龥々]|\d+/g) || []), ...(t.match(/[ァ-ヶー]{2,}/g) || []).map(x=>x.slice(0, 3)), ...(t.match(/[ぁ-ん]{2,}/g) || []).map(x=>x.slice(0, 2))]);
+}
+function arIndex(){
+  const sig = prismIdx.size + "/" + (db.dict || []).length + "/" + db.notes.length;
+  if(arIdx && arIdx.sig === sig) return arIdx;
+  const dk = new Map(), ja = new Map(), head = prismLang(AR_LANG) + "\u0001";
+  const put = (k, h)=>{ if(k.length < 2) return; const a = dk.get(k) || []; if(!a.includes(h)) a.push(h); dk.set(k, a); };
+  prismIdx.forEach((hs, k)=>{
+    if(!k.startsWith(head)) return;
+    hs.filter(h=>isArDk(h.page)).forEach(h=>{
+      const n = k.slice(head.length), o = Object.assign({base: n, n}, h);
+      put(arNorm(n), o);
+      if(/^ال.{2,}/.test(arNorm(n)) && !/ /.test(n)) put(arNorm(n).slice(2), o);
+    });
+  });
+  const addJa = x=>{ if(x.lang === AR_LANG && x.ja){ const k = arNorm(x.text); ja.set(k, (ja.get(k) || "") + "・" + x.ja); } };
+  (db.dict || []).forEach(addJa);
+  db.notes.forEach(n=>{ if(n.type === "word") addJa(n); });
+  return arIdx = {sig, dk, ja};
+}
+function arForms(w){
+  const out = [], put = x=>{ if(x.length > 1 && !out.includes(x)) out.push(x); };
+  const stems = [w];
+  ["", "و", "ف", "ب", "ل", "ك"].forEach(p=>{
+    if(!w.startsWith(p)) return;
+    const x = w.slice(p.length);
+    stems.push(x);
+    if(/^ال.{2,}/.test(x)) stems.push(x.slice(2));
+    if(p === "ل" && /^ل.{2,}/.test(x)) stems.push(x.slice(1));   // لل…(ل + ال)
+  });
+  stems.forEach(put);
+  stems.forEach(x=>{
+    const m = x.match(/^(.{2,})ت(ي|ك|ه|ها|نا|كم|هم)$/);   // زوجتي → زوجة を زوج より先に
+    if(m) put(m[1] + "ة");
+  });
+  stems.forEach(x=>["ا", "ه", "ها", "ك", "ي", "نا", "كم", "هم"].forEach(e=>{ if(x.endsWith(e) && x.length - e.length >= 3) put(x.slice(0, -e.length)); }));
+  return out;
+}
+// アラビア語の語 → DKの載っている語 {k, hits}。無ければ null
+function arFind(word){
+  const ix = arIndex(), w = arNorm(word), raw = prismNorm(AR_LANG, word);
+  if(!w || w === "ام") return null;
+  const mine = arKeys(ix.ja.get(w));
+  for(const f of arForms(w)){
+    const hs = (ix.dk.get(f) || []).filter(h=>h.n === raw || [...arKeys(h.ja)].some(x=>mine.has(x)));
+    if(hs.length) return {k: f, hits: hs};
+  }
+  return null;
+}
 function prismFind(lang, word, idx){
   let hits = prismHits(lang, word), viaBase = false;
+  if(lang === AR_LANG && AR_DK){
+    const a = arFind(word);
+    hits = hits.filter(h=>!isArDk(h.page));
+    if(a){ viaBase = !hits.length && !a.hits.some(h=>h.n === prismNorm(lang, word)); hits = hits.concat(a.hits); }
+  }
   if(!hits.length){ const bh = prismBaseHits(lang, word); if(bh.length){ hits = bh; viaBase = true; } }   // 見出し語で引き直す(2026-11-30)
   let inside = viaBase ? [] : prismInside(lang, word);
   /* 2026-12-02: ページが4つ以上に散らばる語も、短い言い回しから順に先頭3ページだけ出す(Mayの依頼)。
@@ -4001,17 +4068,34 @@ function prismInsideHtml(lang, inside){
    ・2枚目からは、前の画像で使った語を除いて選ぶ(同じ語で何枚も出さない)
    どの語で選んだかを画像の下に書く(綴りが同じ別の意味の語で選ばれることがあり、見て分かるように)。
    画像は画面に近づいてから読む。大きい画像の先取りはしない(課をめくるだけで通信が増えるため)。
-   会話帳の無い言語(亜)・鍵の無い端末では何も出ない。戻すなら lessonCards の lessonPagesCard の行を消す */
+   会話帳の無い亜は、DKのページで出す(02e、arFind)。鍵の無い端末では何も出ない。戻すなら lessonCards の lessonPagesCard の行を消す */
 const LP_MAX = 3, LP_CUT = 0.35, LP_MIN = 0.25;
 const LP_NUM = /^[0-9０-９,，.〜~–\-\/ ()（）時分日月年回番目個人歳つ]+$/;
 const lpCache = new Map();
 function lpHits(lang, k, base){
+  if(lang === AR_LANG) return arIndex().dk.get(k) || [];
   const get = x=>(prismIdx.get(prismLang(lang) + "\u0001" + x) || []).filter(h=>/^sashi-/.test(h.page || ""));
   const a = get(k);
   return a.length || !base.has(k) ? a : base.get(k).flatMap(get);
 }
 // 本文から会話帳にある語・言い回しを拾う。[{k: そろえた綴り, s: 本文での綴り}]
 function lpGrams(lang, text, base){
+  if(lang === AR_LANG){   // 亜はDK。2〜4語の言い回しは綴りが同じときだけ、1語は訳も見比べる(arFind)
+    const out = [];
+    String(text || "").split(/[.!?,;:…،؛؟"«»“”()\n-]+/).forEach(seg=>{
+      const t = seg.trim().split(/\s+/).filter(Boolean);
+      for(let i = 0; i < t.length;){
+        let n = 0;
+        for(let k = Math.min(4, t.length - i); k >= 2 && !n; k--){
+          const g = arNorm(t.slice(i, i + k).join(" "));
+          if(arIndex().dk.has(g)){ out.push({k: g, s: t.slice(i, i + k).join(" ")}); n = k; }
+        }
+        if(!n){ const a = arFind(t[i]); if(a) out.push({k: a.k, s: t[i]}); }
+        i += n || 1;
+      }
+    });
+    return out;
+  }
   const out = [], zh = prismLang(lang) === "中文", th = PRISM_NOSPACE.has(prismLang(lang)) && !zh;
   String(text || "").split(/[.!?,;:…。！？、，"«»“”()（）\n]+/).forEach(seg=>{
     if(zh){
@@ -4056,15 +4140,17 @@ function lpStat(lang){
   return o;
 }
 function lessonPagePicks(L, idx){
-  if(!prismIdx || !(prismPhr.get(prismLang(L.lang)) || []).length) return [];
-  const st = lpStat(L.lang), pages = new Map(), seen = new Set(), reg = new Set((L.words || []).map(w=>prismNorm(L.lang, w)));
+  const ar = L.lang === AR_LANG;
+  if(!prismIdx || !(ar ? AR_DK && arIndex().dk.size : (prismPhr.get(prismLang(L.lang)) || []).length)) return [];
+  // 亜はページが11枚しかないので、よく出る語(رجل・يوم)も数も使う
+  const st = lpStat(L.lang), pages = new Map(), seen = new Set(), reg = new Set((L.words || []).map(w=>ar ? (arFind(w) || {}).k : prismNorm(L.lang, w)));
   lpGrams(L.lang, lpText(L), st.base).forEach(g=>{
     if(seen.has(g.k)) return;
     seen.add(g.k);
     const hs = lpHits(L.lang, g.k, st.base);
-    if(hs.every(h=>LP_NUM.test(h.ja || ""))) return;
+    if(!ar && hs.every(h=>LP_NUM.test(h.ja || ""))) return;
     const w = Math.log(st.n / (st.df.get(g.k) || 1)) / Math.log(st.n);   // 1=この課だけ、0=全部の課
-    if(w < LP_CUT) return;
+    if(w < (ar ? 0.3 : LP_CUT)) return;
     const pt = w * w * (reg.has(g.k) ? 1.5 : 1);
     const fs = new Map();
     hs.forEach(h=>((h.srcId && idx["@" + h.srcId]) || idx[h.page] || []).forEach(f=>{ if(!fs.has(f)) fs.set(f, h); }));
@@ -4080,7 +4166,7 @@ function lessonPagePicks(L, idx){
     left.forEach(p=>{ p.now = p.ws.filter(x=>!used.has(x.k)); p.sc = p.now.reduce((a, x)=>a + x.w, 0); });
     left.sort((a, b)=>b.sc - a.sc || (a.f < b.f ? -1 : 1));
     const p = left.shift();
-    if(p.sc < LP_MIN) break;
+    if(p.sc < (ar ? 0.08 : LP_MIN)) break;
     p.ws.forEach(x=>used.add(x.k));
     out.push({f: p.f, cap: p.cap, words: p.now.sort((a, b)=>b.w - a.w).map(x=>x.s)});
   }
