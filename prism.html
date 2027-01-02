@@ -407,7 +407,7 @@ table.ax td.off{color:var(--line)}
    Language Atlas (assimil-phrasebook.html) とは別アプリ。
    保存先も別 (IndexedDB "prismDB")。Atlasのデータには触らない。
    =========================================================== */
-const BUILD = "2027-01-02a";
+const BUILD = "2027-01-02b";
 const KEY   = "prism.v1";
 const IDB_NAME = "prismDB", IDB_VER = 1, ST_DB = "db", ST_IMG = "img";
 const $ = id => document.getElementById(id);
@@ -466,7 +466,8 @@ const THEME_GROUPS = [
 /* なくしたテーマ(2026-12-14f、Mayの依頼「中身がないので削除」)。性格の語は形容詞に入っていて、0語のまま残っていた。
    同梱データの themeNotes（西の本には性格のページが無い、という注）が取り込みのたびに作り直すので、ここで外す。
    **語・本の見開き・メモのどれかが付いていたら消さない。** この関数は save() しない（次に何かを保存したときに一緒に消える） */
-const RETIRED_THEMES = ["ひとの性格","重要フレーズ"];
+const RETIRED_THEMES = ["ひとの性格","重要フレーズ",
+  "数字とお金","服と色","時間・時計"];   /* 2027-01-02b。9月に 数字／色・買い物／時間 へ名前を変えた前のテーマ。端末にだけ残っていた */
 function dropRetiredThemes(){
   /* 重要フレーズ: 全部の語がほかのテーマにも入っていれば（＝新しい同梱データを取り込んだあとなら）印を外す(2026-12-14g) */
   const ph = db.themes.find(t => t.name === "重要フレーズ");
@@ -3506,6 +3507,8 @@ function importData(text){
      **名指しした見開きだけ。** メモ・観察・テーマは消さない（空になった意味は下の emptied で片付く）。 */
   const btRemove = [];
   const moves = [];          // 2つに割れていた比較キーをまとめたもの [古いキー, 新しいキー](2026-12-14i。季節)
+  const given = new Map();   // この取り込みが意味に付けたテーマ {意味のid: Set(テーマのid)}(2027-01-02b)
+  const fresh = new Set();   // この取り込みで入れた語の id(同上)
 
   blocks.forEach((b, bi)=>{
     const where = "ブロック" + (bi+1);
@@ -3591,7 +3594,12 @@ function importData(text){
       const before = db.themes.length; const t = upsertTheme(n);
       if(db.themes.length>before) c.theme++; return t && t.id;
     }).filter(Boolean);
-    btThemeIds.forEach(id=>{ if(!bt.themeIds.includes(id)) bt.themeIds.push(id); });
+    /* 見開きのテーマは、取り込んだものに入れ替える(2027-01-02b)。以前は足すだけだったので、
+       素材側でテーマを直しても端末に前のテーマが残った（イギリスの「食材」が「色・買い物」にも、
+       フィリピンの見開きが11月に直した「あいさつ」にも残っていた）。画面でテーマを付け替える操作は無いので、
+       利用者の編集は消えない。themes の欄が無い素材では今までどおり触らない。
+       戻すなら: btThemeIds.forEach(id=>{ if(!bt.themeIds.includes(id)) bt.themeIds.push(id); }); */
+    if(Array.isArray(b.bookTheme.themes)) bt.themeIds = [...new Set(btThemeIds)];
 
     /* 同じ本・同じテーマの語は丸ごと差し替える（取り込み直しても増殖しない）。
        メモは意味・テーマ・本のテーマに付いているので、ここでは消えない。 */
@@ -3616,6 +3624,8 @@ function importData(text){
       const sn = upsertSense(senseName || senseKey, btThemeIds.concat(itemThemeIds), it.senseNote,
                              {key:senseKey, solo:!!it.solo, order:it.order});
       if(db.senses.length > before) c.sense++;
+      if(!given.has(sn.id)) given.set(sn.id, new Set());
+      btThemeIds.concat(itemThemeIds).forEach(t => given.get(sn.id).add(t));
 
       const status = it.status || (it.term ? "present" : "");
       if(!status){ errors.push(at+": term が無く status も無いので、何を言っているのか決まりません。"); return; }
@@ -3654,6 +3664,7 @@ function importData(text){
         page: it.page != null ? String(it.page) : (bt.page || ""),
         status
       });
+      fresh.add(db.entries[db.entries.length-1].id);
       c.add++;
     });
   });
@@ -3759,6 +3770,17 @@ function importData(text){
     const before = db.senses.length;
     db.senses = db.senses.filter(s => s.id !== id);
     if(db.senses.length < before) c.senseGone = (c.senseGone||0) + 1;
+  });
+
+  /* 意味のテーマも、取り込んだものにそろえる(2027-01-02b。上の見開きのテーマと同じ理由)。
+     そろえるのは、語がすべてこの取り込みのものである意味だけ。ほかの本の語が混ざる意味（1冊だけ取り込んだとき）は触らない。
+     Mayの記録・Mayの気づきの印は外さない（本の語に置き換わっても、Mayが選んだ語であることは変わらないため）。 */
+  const keepT = ["Mayの記録（Notion）","Mayの気づき"].map(tid);
+  const mixed = new Set(db.entries.filter(e => !fresh.has(e.id)).map(e => e.senseId));
+  db.senses.forEach(sn => {
+    const set = given.get(sn.id);
+    if(!set || !set.size || mixed.has(sn.id)) return;
+    sn.themeIds = sn.themeIds.filter(t => set.has(t) || keepT.includes(t));
   });
 
   labelIndex = null; entryIndex = null; termIndex = null; axisIndex = null; soundIndex = null;   // 取り込みで中身が変わったので捨てる
